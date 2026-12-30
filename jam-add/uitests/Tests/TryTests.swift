@@ -65,7 +65,8 @@ final class TryTests: XCTestCase {
     go("queue"); shot("jam-queue")
     check(has("jam queue"), "it is titled jam queue")
     check(has(title), "the first song is still in line")
-    app.swipeUp(velocity: .slow); sleep(1); shot("jam-queue-down"); app.swipeDown(); sleep(1)
+    let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.7)), high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.25))
+    low.press(forDuration: 0.02, thenDragTo: high); sleep(2); shot("jam-queue-down"); low.press(forDuration: 0.02, thenDragTo: high); sleep(2); shot("jam-queue-further"); app.swipeDown(); app.swipeDown(); sleep(1)
     let songs = app.buttons["Add songs to the jam"].firstMatch
     check(songs.exists, "add songs is there")
     if songs.exists { songs.tap(); sleep(4); shot("search") }
@@ -81,9 +82,9 @@ final class TryTests: XCTestCase {
     go("u/plyr.fm"); shot("artist")
     let whole = app.descendants(matching: .any)["hero-play"].firstMatch
     check(whole.waitForExistence(timeout: 10), "an artist has a big button"); say("PASS it says \(whole.label)")
-    if whole.isHittable { whole.tap(); sleep(1); shot("artist-added") }
+    app.swipeUp(velocity: .slow); sleep(2); shot("artist-down"); if whole.isHittable { whole.tap(); sleep(1); shot("artist-added") }
     go("radio"); shot("radio")
-    let station = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '")).firstMatch
+    let station = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Listen to '")).firstMatch
     if station.exists { say("PASS station: \(station.label)"); station.tap(); sleep(1); shot("radio-asks") }
     check(has("leave jam"), "the radio asks to leave the jam first")
   }
