@@ -216,7 +216,7 @@ const Context = struct {
     fn newcomer(self: *Context) bool {
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
-        for (self.peers.items) |peer| if (peer.ticket.client == null and !peer.greeted) return true;
+        for (self.peers.items) |peer| if (!peer.greeted) return true;
         return false;
     }
     fn leave(self: *Context, a: std.mem.Allocator, room: []const u8, did: []const u8) !void {
@@ -256,7 +256,37 @@ const Context = struct {
                 peer.enqueue(body);
             };
         }
+        try self.tellAccounts(a, &next);
         return next;
+    }
+    /// Tells an account's open clients which jam it's in, and who is there, whether or not that client is in it too.
+    fn tellAccounts(self: *Context, a: std.mem.Allocator, next: *std.StringHashMapUnmanaged(jam_people.Room)) !void {
+        var accounts: std.array_hash_map.String(void) = .empty;
+        {
+            self.mutex.lockUncancelable(self.io);
+            defer self.mutex.unlock(self.io);
+            for (self.peers.items) |peer| if (peer.ticket.client != null and !accounts.contains(peer.ticket.admission.actor))
+                try accounts.put(a, try a.dupe(u8, peer.ticket.admission.actor), {});
+        }
+        for (accounts.keys(), try self.people.rooms(a, accounts.keys())) |did, in| {
+            var body: []const u8 = "{\"type\":\"jam\",\"jam\":null}";
+            if (in) |room| if (auth.jamOf(room)) |jam| {
+                const people = next.get(room) orelse blk: {
+                    const found = try self.people.vouch(a, room, &.{});
+                    try next.put(a, room, found);
+                    break :blk found;
+                };
+                body = try std.json.Stringify.valueAlloc(a, .{ .type = "jam", .jam = .{ .host = jam.host, .key = jam.key, .people = people.people, .count = people.count, .away = people.away } }, .{});
+            };
+            const said = std.hash.Wyhash.hash(0, body);
+            self.mutex.lockUncancelable(self.io);
+            defer self.mutex.unlock(self.io);
+            for (self.peers.items) |peer| if (peer.ticket.client != null and std.mem.eql(u8, peer.ticket.admission.actor, did) and !(peer.greeted and peer.jam_said == said)) {
+                peer.greeted = true;
+                peer.jam_said = said;
+                peer.enqueue(body);
+            };
+        }
     }
     fn expire(self: *Context) void {
         const now = self.nowMs();
@@ -340,8 +370,10 @@ const Peer = struct {
     window_ms: i64 = 0,
     messages: usize = 0,
     last_message_ms: std.atomic.Value(i64),
-    /// has been told who is in the jam; under the context's lock
+    /// has been told who is in the jam, or which jam the account is in; under the context's lock
     greeted: bool = false,
+    /// on an account's own socket: what it was last told about the jam the account is in; under the context's lock
+    jam_said: u64 = 0,
     /// left the jam on purpose, so this connection no longer says they're in it
     left: std.atomic.Value(bool) = .init(false),
     /// stopped for going quiet, not for closing
@@ -441,6 +473,10 @@ const Handler = struct {
         const body = try std.json.Stringify.valueAlloc(allocator, .{ .type = "state", .state = snapshot.state, .serverTimeMs = snapshot.serverTimeMs }, .{});
         defer allocator.free(body);
         self.peer.enqueue(body);
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();
+        const admission = self.peer.ticket.admission;
+        self.peer.context.people.enter(arena.allocator(), admission.room, admission.actor) catch |err| std.log.warn("coming into a jam not kept: {s}", .{@errorName(err)});
     }
     pub fn clientMessage(self: *Handler, data: []const u8) !void {
         const peer = self.peer;
@@ -471,6 +507,11 @@ const Handler = struct {
             const look = std.meta.stringToEnum(jam_people.Look, auth.string(value, "look") orelse "") orelse return;
             if (std.mem.eql(u8, peer.ticket.admission.actor, peer.ticket.admission.host)) try context.people.pick(a, peer.ticket.admission.room, look);
             return;
+        }
+        // someone who closed the app without leaving can do it from any other open device of theirs
+        if (peer.ticket.client != null and std.mem.eql(u8, auth.string(value, "type") orelse "", "leave")) {
+            const actor = peer.ticket.admission.actor;
+            return context.leave(a, (try context.people.rooms(a, &.{actor}))[0] orelse return, actor);
         }
         const command = try std.json.parseFromValueLeaky(model.Command, a, value, .{ .ignore_unknown_fields = true });
         var applied = try context.store.applyAsClient(a, peer.ticket.admission.room, peer.ticket.admission.actor, peer.ticket.admission.host, command, peer.ticket.client orelse .{});
