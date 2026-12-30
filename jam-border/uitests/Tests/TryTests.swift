@@ -54,19 +54,26 @@ final class TryTests: XCTestCase {
     shot(words)
   }
 
-  func test01Looks() {
-    launch(); check(mini.waitForExistence(timeout: 20), "the player shows")
-    for at in [0, 1, 2, 3, 4, 5, 6, 7, 8] { look("border.\(at)_accent.ff3b30", "look-\(at)") }
-    for at in [0, 2, 4] { look("border.\(at)_accent.ff3b30_tuck.0.5", "half-\(at)"); look("border.\(at)_accent.ff3b30_tuck.1", "disc-\(at)") }
+  func ready() { launch(); check(mini.waitForExistence(timeout: 20), "the player shows") }
+
+  func test01Colors() {
+    ready()
+    for (name, hex) in [("red", "ff3b30"), ("blue", "3b82f6"), ("yellow", "facc15"), ("green", "22c55e")] { look("accent.\(hex)", "color-\(name)") }
+    for at in ["0.25", "0.5", "0.75", "1"] { look("accent.ff3b30_tuck.\(at)", "tuck-\(at)") }
   }
 
   func test02Press() {
-    launch(); check(mini.waitForExistence(timeout: 20), "the player shows")
-    for at in [0, 2, 4] {
-      look("border.\(at)_accent.ff3b30_tuck.0", "before-press-\(at)")
-      let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: mini.frame.midX, dy: mini.frame.midY))
-      middle.press(forDuration: 1.2, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -90)), withVelocity: .slow, thenHoldForDuration: 1)
-      sleep(1)
-    }
+    ready(); look("accent.ff3b30", "before")
+    let spot = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 41, dy: 761))
+    spot.press(forDuration: 1.2, thenDragTo: spot.withOffset(CGVector(dx: 0, dy: -90)), withVelocity: .slow, thenHoldForDuration: 1)
+    sleep(2); shot("after")
+    app.swipeUp(); sleep(2); shot("scrolled-down"); app.swipeDown(); sleep(2); shot("scrolled-up")
+  }
+
+  func test03Full() {
+    ready(); look("accent.ff3b30", "bar"); shot("bar-later")
+    mini.tap(); sleep(4); shot("now-playing")
+    if close.exists { close.tap() }; sleep(2); shot("closed")
+    visit("jam/did:plc:host~k"); sleep(4); shot("jam-page")
   }
 }

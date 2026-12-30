@@ -2,7 +2,7 @@
 # drive.sh <name> <app> <tests...>: a fresh simulator, the app, those tests, their pictures and a film
 set -uo pipefail
 N=$1; A=$2; shift 2
-U=$(xcrun simctl create "try-$N" "${DEVICE:-iPhone 17 Pro}" "$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-26-[0-9]+' | sort -V | tail -1)")
+U=$(xcrun simctl create "try-$N" "${DEVICE:-iPhone 17 Pro}" "$(xcrun simctl list runtimes | grep -oE "com.apple.CoreSimulator.SimRuntime.iOS-${IOS:-26}-[0-9]+" | sort -V | tail -1)")
 xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null
 [ "${SIZE:-}" ] && xcrun simctl ui "$U" content_size "$SIZE"
 [ "${DARK:-}" ] && xcrun simctl ui "$U" appearance dark
