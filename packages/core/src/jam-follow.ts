@@ -1,5 +1,5 @@
 /** Further off than this is worth a jump. Two devices in one room echo sooner, but a jump is always heard. */
-const CLOSE = 0.35;
+export const CLOSE = 0.35;
 /** The sound has to move on its own this long before it says anything: a jump reads as perfect until the sound really starts. */
 const STEADY_MS = 1_000;
 const MOST_LEAD = 2;
