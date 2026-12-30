@@ -154,8 +154,8 @@ function ChunkHead({ chunk, clear }: { chunk: QueueChunk; clear: () => void }) {
   const theme = useAppearance();
   const name = chunk.label === undefined ? 'your songs' : `from ${chunk.label}`, count = chunk.end - chunk.at;
   return <View style={[styles.header, styles.chunk]}>
-    <View accessible accessibilityRole="header" accessibilityLabel={`${name}, ${count} ${count === 1 ? 'track' : 'tracks'}`} style={[styles.chunkName, theme.large && stacked.words]}>
-      <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>{name}</Text>
+    <View accessible accessibilityRole="header" accessibilityLabel={`${name}, ${count} ${count === 1 ? 'track' : 'tracks'}`} style={[styles.chunkName, theme.large && styles.chunkNameLarge]}>
+      <Text numberOfLines={theme.large ? 2 : 1} style={{ flexShrink: 1, color: theme.muted, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>{name}</Text>
       <Text style={{ color: theme.muted, opacity: 0.75, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, fontVariant: ['tabular-nums'] }}>{count}</Text>
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${name}`} onPress={clear} style={({ pressed }) => [styles.clear, { opacity: pressed ? 0.6 : 1 }]}>
@@ -237,6 +237,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: 'auto' },
   chunk: { paddingTop: 6 },
   chunkName: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  chunkNameLarge: { flexGrow: 0, flexBasis: 'auto', maxWidth: '100%', paddingRight: 13 },
   // the word lines up with the remove buttons under it
   clear: { minHeight: 44, marginLeft: 'auto', paddingHorizontal: 13, justifyContent: 'center' },
   keep: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 6, paddingRight: 13 },
