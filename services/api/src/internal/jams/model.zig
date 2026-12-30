@@ -29,6 +29,8 @@ pub fn validateState(allocator: std.mem.Allocator, state: State, collection: []c
 /// one already there is used once, by the song that names it first. Null means the queue can't be taken.
 pub fn named(allocator: std.mem.Allocator, current: []const protocol.Track, queue: []const protocol.Track, actor_did: []const u8, records: bool) !?[]const protocol.Track {
     const next = try allocator.dupe(protocol.Track, queue);
+    // a jam's queue is one list
+    for (next) |*track| track.from = null;
     const used = try allocator.alloc(bool, current.len);
     @memset(used, false);
     for (next) |track| {

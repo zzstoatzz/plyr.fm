@@ -41,7 +41,7 @@ pub fn position(state: p.State, now: i64) u64 {
 
 pub fn canRebase(action: p.Action) bool {
     return switch (action) {
-        .enqueue, .removeEntry, .moveEntry, .playContext, .selectTrack, .setRepeat, .setContinuation, .connected, .disconnected => true,
+        .enqueue, .removeEntry, .removeEntries, .restoreEntries, .moveEntry, .playContext, .selectTrack, .setRepeat, .setContinuation, .connected, .disconnected => true,
         else => false,
     };
 }
@@ -54,7 +54,7 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
     if (!std.mem.eql(u8, state.epoch, command.epoch) or (!canRebase(command.action) and command.occurrence != state.occurrence))
         return .{ .outcome = .conflict, .state = state };
     if (state.revision >= p.max_counter or state.occurrence >= p.max_counter) return .{ .outcome = .conflict, .state = state };
-    if ((command.action == .enqueue or command.action == .appendContinuation) and state.index > 0) {
+    if ((command.action == .enqueue or command.action == .appendContinuation or command.action == .restoreEntries) and state.index > 0) {
         const wanted = if (command.action == .enqueue) 1 else @min(p.max_tracks, if (command.queue) |queue| queue.len else 0);
         const drop = @min(state.index, state.queue.len + wanted -| p.max_tracks);
         if (drop > 0) {
@@ -176,6 +176,58 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
             next.queue = try remove(a, state.queue, at);
             personal.explicitEnd = @intCast(explicitEnd(state) - @intFromBool(at < explicitEnd(state)));
         },
+        .removeEntries => {
+            const keys = command.entryKeys orelse return .{ .outcome = .invalid, .state = state };
+            if (keys.len > p.max_tracks) return .{ .outcome = .invalid, .state = state };
+            const boundary = explicitEnd(state);
+            var entries: std.ArrayList(p.Track) = .empty;
+            var end = boundary;
+            for (state.queue, 0..) |entry, at| {
+                // what has started playing since stays
+                if (at > state.index and contains(keys, entry.key.?)) end -= @intFromBool(at < boundary) else try entries.append(a, entry);
+            }
+            if (entries.items.len == state.queue.len) return .{ .outcome = .noop, .state = state };
+            next.queue = try entries.toOwnedSlice(a);
+            personal.explicitEnd = @intCast(end);
+            if (end == next.queue.len) {
+                personal.tailKind = null;
+                personal.label = null;
+                personal.cursor = null;
+            }
+        },
+        .restoreEntries => {
+            const wanted = command.queue orelse return .{ .outcome = .invalid, .state = state };
+            if (command.from) |from| if (!p.validSource(from)) return .{ .outcome = .invalid, .state = state };
+            if (command.tail == true and command.from == null) return .{ .outcome = .invalid, .state = state };
+            const boundary = explicitEnd(state);
+            // the list goes back where it was unless another one has started since: then it waits with the picks
+            const as_tail = command.tail == true and !(old.tailKind == .collection and boundary < state.queue.len);
+            // suggestions only filled in for the list
+            const kept = if (as_tail) state.queue[0..boundary] else state.queue;
+            const at = if (as_tail) boundary else if (command.beforeKey) |before|
+                if (find(state.queue, before)) |found| @min(@max(found, @min(state.index + 1, state.queue.len)), boundary) else boundary
+            else
+                boundary;
+            var entries: std.ArrayList(p.Track) = .empty;
+            try entries.appendSlice(a, kept[0..at]);
+            for (wanted) |entry| {
+                if (find(kept, entry.key orelse return .{ .outcome = .invalid, .state = state }) != null) continue;
+                if (kept.len + entries.items.len - at >= p.max_tracks) break;
+                var restored = entry;
+                restored.from = if (as_tail) null else command.from;
+                try entries.append(a, restored);
+            }
+            const added = entries.items.len - at;
+            if (added == 0) return .{ .outcome = .noop, .state = state };
+            try entries.appendSlice(a, kept[at..]);
+            next.queue = try entries.toOwnedSlice(a);
+            personal.explicitEnd = @intCast(if (as_tail) boundary else boundary + added);
+            if (as_tail) {
+                personal.tailKind = .collection;
+                personal.label = command.from.?.label;
+                personal.cursor = null;
+            }
+        },
         .moveEntry => {
             const from = find(state.queue, command.entryKey orelse return .{ .outcome = .invalid, .state = state }) orelse return .{ .outcome = .noop, .state = state };
             if (from <= state.index) return .{ .outcome = .forbidden, .state = state };
@@ -185,7 +237,12 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
             if (from < to) to -= 1;
             if (from < boundary) to = @min(to, boundary - 1);
             if (from == to) return .{ .outcome = .noop, .state = state };
-            next.queue = try insert(a, try remove(a, state.queue, from), to, state.queue[from]);
+            const rest = try remove(a, state.queue, from);
+            var moved = state.queue[from];
+            // away from what it was queued with, a track is a pick of its own
+            const near = (to > state.index + 1 and sameSource(rest[to - 1].from, moved.from)) or (to < rest.len and sameSource(rest[to].from, moved.from));
+            if (!near) moved.from = null;
+            next.queue = try insert(a, rest, to, moved);
             personal.explicitEnd = @intCast(boundary + @intFromBool(from >= boundary and to <= boundary));
         },
         .playContext => {
@@ -292,6 +349,10 @@ pub fn transition(a: std.mem.Allocator, state: p.State, command: p.Command, clie
                 if (at < from or (at < boundary) != (offset < picks)) return .{ .outcome = .invalid, .state = state };
                 entries[from + offset] = state.queue[at];
             }
+            // apps that don't know what the picks came from shuffle them all together: mixed up, they are simply picks
+            if (runs(entries[from..boundary]) > runs(state.queue[from..boundary])) for (entries[from..boundary]) |*entry| {
+                entry.from = null;
+            };
             next.queue = entries;
         },
         .replaceQueue => return .{ .outcome = .invalid, .state = state },
@@ -341,6 +402,19 @@ fn sameOptional(left: ?[]const u8, right: ?[]const u8) bool {
 fn find(queue: []const p.Track, key_value: []const u8) ?usize {
     for (queue, 0..) |entry, at| if (entry.key) |entry_key| if (std.mem.eql(u8, entry_key, key_value)) return at;
     return null;
+}
+fn contains(keys: []const []const u8, wanted: []const u8) bool {
+    for (keys) |value| if (std.mem.eql(u8, value, wanted)) return true;
+    return false;
+}
+fn sameSource(left: ?p.Source, right: ?p.Source) bool {
+    return sameOptional(if (left) |source| source.id else null, if (right) |source| source.id else null);
+}
+/// How many stretches of tracks from one source, side by side, these make.
+fn runs(entries: []const p.Track) usize {
+    var count: usize = 0;
+    for (entries, 0..) |entry, at| count += @intFromBool(at == 0 or !sameSource(entries[at - 1].from, entry.from));
+    return count;
 }
 fn insert(a: std.mem.Allocator, queue: []const p.Track, at: usize, entry: p.Track) ![]const p.Track {
     const result = try a.alloc(p.Track, queue.len + 1);
@@ -788,4 +862,154 @@ test "the play in progress moves with the sound and starts over with the next on
     ended.positionMs = 60_000;
     const again = (try transition(a, ended, testCommand(ended, .play), phone, 90_000, test_collection)).state;
     try std.testing.expect(again.personal.?.listen == null);
+}
+
+fn fromAlbum(a: std.mem.Allocator, entry_key: []const u8, source: ?p.Source) !p.Track {
+    var track = try testTrack(a, entry_key, entry_key);
+    track.from = source;
+    return track;
+}
+fn expectQueue(state: p.State, comptime expected: []const []const u8, end: u32) !void {
+    try std.testing.expectEqual(expected.len, state.queue.len);
+    for (expected, state.queue) |wanted, entry| {
+        const split = std.mem.findScalar(u8, wanted, ':');
+        try std.testing.expectEqualStrings(wanted[0 .. split orelse wanted.len], entry.key.?);
+        if (split) |at| try std.testing.expectEqualStrings(wanted[at + 1 ..], entry.from.?.id) else try std.testing.expect(entry.from == null);
+    }
+    try std.testing.expectEqual(end, state.personal.?.explicitEnd);
+}
+/// current, [loose], [a1 a2 a3 from A], [b1 from B], tail
+fn chunkState(a: std.mem.Allocator) !p.State {
+    var state = try testState(a);
+    for ([_]p.Track{
+        try fromAlbum(a, "loose", null),
+        try fromAlbum(a, "a1", .{ .id = "A", .label = "First" }),
+        try fromAlbum(a, "a2", .{ .id = "A", .label = "First" }),
+        try fromAlbum(a, "a3", .{ .id = "A", .label = "First" }),
+        try fromAlbum(a, "b1", .{ .id = "B", .label = "First" }),
+    }) |entry| {
+        var add = testCommand(state, .enqueue);
+        add.entry = entry;
+        const result = try transition(a, state, add, test_client, 200, test_collection);
+        try std.testing.expectEqual(p.Outcome.applied, result.outcome);
+        state = result.state;
+    }
+    try expectQueue(state, &.{ "current", "loose", "a1:A", "a2:A", "a3:A", "b1:B", "tail" }, 6);
+    return state;
+}
+
+test "clearing some tracks drops those alone, wherever the queue has got to, and putting them back keeps their place" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const state = try chunkState(a);
+    var clear = testCommand(state, .removeEntries);
+    clear.entryKeys = &.{ "a1", "a2", "a3" };
+
+    // another device skipped to a1 and queued something meanwhile
+    var skip = testCommand(state, .selectTrack);
+    skip.entryKey = "a1";
+    var later = (try transition(a, state, skip, test_client, 250, test_collection)).state;
+    var add = testCommand(later, .enqueue);
+    add.entry = try testTrack(a, "new", "new");
+    later = (try transition(a, later, add, test_client, 260, test_collection)).state;
+    const moved_on = try transition(a, later, clear, test_client, 300, test_collection);
+    try expectQueue(moved_on.state, &.{ "current", "loose", "a1:A", "b1:B", "new", "tail" }, 5);
+    try std.testing.expectEqual(later.occurrence, moved_on.state.occurrence);
+
+    const cleared = (try transition(a, state, clear, test_client, 300, test_collection)).state;
+    try expectQueue(cleared, &.{ "current", "loose", "b1:B", "tail" }, 3);
+    try std.testing.expectEqual(p.Outcome.noop, (try transition(a, cleared, clear, test_client, 310, test_collection)).outcome);
+    var undo = testCommand(cleared, .restoreEntries);
+    undo.queue = &.{ try testTrack(a, "a1", "a1"), try testTrack(a, "a2", "a2"), try testTrack(a, "a3", "a3") };
+    undo.from = .{ .id = "A", .label = "First" };
+    undo.beforeKey = "b1";
+    const restored = (try transition(a, cleared, undo, test_client, 320, test_collection)).state;
+    try expectQueue(restored, &.{ "current", "loose", "a1:A", "a2:A", "a3:A", "b1:B", "tail" }, 6);
+    try std.testing.expectEqual(p.Outcome.noop, (try transition(a, restored, undo, test_client, 330, test_collection)).outcome);
+
+    // b1 is playing by the time they come back: they are next
+    skip.entryKey = "b1";
+    const playing = (try transition(a, cleared, skip, test_client, 320, test_collection)).state;
+    try expectQueue((try transition(a, playing, undo, test_client, 330, test_collection)).state, &.{ "current", "loose", "b1:B", "a1:A", "a2:A", "a3:A", "tail" }, 6);
+    // b1 is gone: they go after the other picks
+    undo.beforeKey = "gone";
+    try expectQueue((try transition(a, cleared, undo, test_client, 330, test_collection)).state, &.{ "current", "loose", "b1:B", "a1:A", "a2:A", "a3:A", "tail" }, 6);
+}
+
+test "the list being played clears like any other, and comes back over the suggestions that took its place" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const state = try chunkState(a);
+    var clear = testCommand(state, .removeEntries);
+    clear.entryKeys = &.{"tail"};
+    const cleared = (try transition(a, state, clear, test_client, 300, test_collection)).state;
+    try expectQueue(cleared, &.{ "current", "loose", "a1:A", "a2:A", "a3:A", "b1:B" }, 6);
+    try std.testing.expect(cleared.personal.?.tailKind == null and cleared.personal.?.label == null);
+
+    var suggest = testCommand(cleared, .appendContinuation);
+    suggest.queue = &.{try testTrack(a, "idea", "idea")};
+    const suggested = (try transition(a, cleared, suggest, test_client, 310, test_collection)).state;
+    try expectQueue(suggested, &.{ "current", "loose", "a1:A", "a2:A", "a3:A", "b1:B", "idea" }, 6);
+    var undo = testCommand(suggested, .restoreEntries);
+    undo.queue = &.{try testTrack(a, "tail", "tail")};
+    undo.from = .{ .id = "undo", .label = "Album" };
+    undo.tail = true;
+    const restored = (try transition(a, suggested, undo, test_client, 320, test_collection)).state;
+    try expectQueue(restored, &.{ "current", "loose", "a1:A", "a2:A", "a3:A", "b1:B", "tail" }, 6);
+    try std.testing.expectEqual(p.TailKind.collection, restored.personal.?.tailKind.?);
+    try std.testing.expectEqualStrings("Album", restored.personal.?.label.?);
+
+    // another list was started before the undo
+    var start = testCommand(suggested, .playContext);
+    start.queue = &.{ try testTrack(a, "x", "x"), try testTrack(a, "y", "y") };
+    start.label = "Other";
+    const other = (try transition(a, suggested, start, test_client, 330, test_collection)).state;
+    const both = (try transition(a, other, undo, test_client, 340, test_collection)).state;
+    try expectQueue(both, &.{ "x", "loose", "a1:A", "a2:A", "a3:A", "b1:B", "tail:undo", "y" }, 7);
+    try std.testing.expectEqualStrings("Other", both.personal.?.label.?);
+}
+
+test "a track dragged away from its album is a pick of its own" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const state = try chunkState(a);
+    var move = testCommand(state, .moveEntry);
+    move.entryKey = "a3";
+    move.beforeKey = "a1";
+    try expectQueue((try transition(a, state, move, test_client, 300, test_collection)).state, &.{ "current", "loose", "a3:A", "a1:A", "a2:A", "b1:B", "tail" }, 6);
+    move.beforeKey = "loose";
+    try expectQueue((try transition(a, state, move, test_client, 300, test_collection)).state, &.{ "current", "a3", "loose", "a1:A", "a2:A", "b1:B", "tail" }, 6);
+    move.entryKey = "tail";
+    move.beforeKey = "a2";
+    try expectQueue((try transition(a, state, move, test_client, 300, test_collection)).state, &.{ "current", "loose", "a1:A", "tail", "a2:A", "a3:A", "b1:B" }, 7);
+}
+
+test "a shuffle inside each album keeps the albums, and one across them leaves plain picks" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const state = try chunkState(a);
+    var shuffle = testCommand(state, .shufflePicks);
+    const queue = state.queue;
+    shuffle.queue = &.{ queue[1], queue[4], queue[2], queue[3], queue[5] };
+    try expectQueue((try transition(a, state, shuffle, test_client, 300, test_collection)).state, &.{ "current", "loose", "a3:A", "a1:A", "a2:A", "b1:B", "tail" }, 6);
+    shuffle.queue = &.{ queue[4], queue[1], queue[2], queue[5], queue[3] };
+    try expectQueue((try transition(a, state, shuffle, test_client, 300, test_collection)).state, &.{ "current", "a3", "loose", "a1", "b1", "a2", "tail" }, 6);
+}
+
+test "a track says where it came from only when it knows, and never with a name too long to show" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const state = try chunkState(a);
+    const json = try std.json.Stringify.valueAlloc(a, state, .{});
+    try std.testing.expectEqual(@as(usize, 4), std.mem.count(u8, json, "\"from\""));
+    const read = try std.json.parseFromSliceLeaky(p.State, a, json, .{});
+    try expectQueue(read, &.{ "current", "loose", "a1:A", "a2:A", "a3:A", "b1:B", "tail" }, 6);
+    var add = testCommand(state, .enqueue);
+    add.entry = try fromAlbum(a, "long", .{ .id = "long", .label = &@as([201]u8, @splat('x')) });
+    try std.testing.expectEqual(p.Outcome.invalid, (try transition(a, state, add, test_client, 300, test_collection)).outcome);
 }
