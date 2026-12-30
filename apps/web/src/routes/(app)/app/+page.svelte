@@ -2,12 +2,14 @@
 	import { resolve } from '$app/paths';
 	import { APP_STORE_URL, MAC_APP_URL } from '$lib/app-store';
 	import { deviceOf } from '$lib/device';
+	import Icon, { type IconName } from '$lib/ui/Icon.svelte';
 	import PageTitle from '$lib/ui/PageTitle.svelte';
 
 	const here = deviceOf(navigator.userAgent, navigator.maxTouchPoints);
 	const names = { iphone: 'iPhone', mac: 'Mac', windows: 'Windows', linux: 'Linux', android: 'Android' };
 	const onPhone = here === 'iphone' || here === 'android';
-	const soon = (['windows', 'linux'] as const).filter((device) => device !== here).map((device) => names[device]).join(' and ');
+	// "coming soon" is only news to someone on that system; a device we can't place sees everything
+	const unknown = here === 'other';
 	const inDesktopApp = 'plyrDesktop' in window;
 </script>
 
@@ -16,18 +18,18 @@
 	<meta name="description" content="plyr.fm for iPhone, Mac and the web. Windows, Linux and Android are coming soon." />
 </svelte:head>
 
-{#snippet appStore()}
-	<!-- Apple's own artwork, unaltered: at least 40px tall, with a quarter of its height kept clear around it -->
-	<a class="badge" href={APP_STORE_URL} target="_blank" rel="noopener"><img src="/app-store-badge.svg" alt="Download on the App Store" width="144" height="48" /></a>
-{/snippet}
-
-{#snippet phones()}
-	{#if here !== 'iphone'}
-		<li><h2>iPhone</h2>{@render appStore()}</li>
-	{/if}
-	{#if here !== 'android'}
-		<li><h2>Android</h2><span class="soon">coming soon</span></li>
-	{/if}
+{#snippet row(name: string, icon: IconName, note: string, href?: string, action?: string, actionIcon?: IconName)}
+	<li>
+		<Icon name={icon} size={24} own />
+		<div>
+			<h2>{name}</h2>
+			<p class="note">{note}</p>
+		</div>
+		{#if href}
+			{@const leaves = !href.startsWith('/')}
+			<a {href} target={leaves && actionIcon === 'external' ? '_blank' : undefined} rel={leaves ? 'noopener' : undefined}>{action}{#if actionIcon}<Icon name={actionIcon} size={16} own />{/if}</a>
+		{/if}
+	</li>
 {/snippet}
 
 <section class="page-content get">
@@ -40,60 +42,52 @@
 				{#if inDesktopApp}
 					<p>you're in the desktop app.</p>
 				{:else if here === 'mac'}
-					<a class="hero-pill primary" href={MAC_APP_URL}>download for Mac</a>
-					<p class="needs">needs macOS 14.5 or newer</p>
+					<a class="hero-pill primary" href={MAC_APP_URL}><Icon name="mac" size={26} own />download for Mac</a>
+					<p class="note">needs macOS 14.5 or newer</p>
 				{:else if here === 'iphone'}
-					{@render appStore()}
-				{:else if here !== 'other'}
+					<!-- Apple's own artwork, unaltered: at least 40px tall, with a quarter of its height kept clear around it -->
+					<a class="badge" href={APP_STORE_URL} target="_blank" rel="noopener"><img src="/app-store-badge.svg" alt="Download on the App Store" width="168" height="56" /></a>
+				{:else if !unknown}
+					<Icon name={here} size={36} own />
 					<p>the {names[here]} app is coming soon. until then, plyr.fm works right here in your browser.</p>
 				{/if}
 			</div>
 		</header>
 		<ul>
 			{#if onPhone}
-				{@render phones()}
-				<li>
-					<div>
-						<h2>computer</h2>
-						<p class="here">open plyr.fm/app on your Mac. Windows and Linux are coming soon.</p>
-					</div>
-				</li>
+				{#if here === 'android'}{@render row('iPhone', 'phone', 'on the App Store', APP_STORE_URL, 'open', 'external')}{/if}
+				{@render row('Mac', 'mac', 'open plyr.fm/app there to download it')}
 			{:else}
-				{#if here !== 'mac'}
-					<li><h2>Mac</h2><a class="hero-pill" href={MAC_APP_URL}>download</a></li>
+				{#if here !== 'mac'}{@render row('Mac', 'mac', 'macOS 14.5 or newer', MAC_APP_URL, 'download', 'download')}{/if}
+				{#if unknown}
+					{@render row('Windows', 'windows', 'coming soon')}
+					{@render row('Linux', 'linux', 'coming soon')}
 				{/if}
-				<li><h2>{soon}</h2><span class="soon">coming soon</span></li>
-				{@render phones()}
+				{@render row('iPhone', 'phone', 'on the App Store', APP_STORE_URL, 'open', 'external')}
+				{#if unknown}{@render row('Android', 'android', 'coming soon')}{/if}
 			{/if}
-			<li>
-				<div>
-					<h2>web</h2>
-					{#if !inDesktopApp}<p class="here">you're already here</p>{/if}
-				</div>
-				<a class="hero-pill" href={resolve('/')}>go home</a>
-			</li>
+			{@render row('web', 'globe', inDesktopApp ? 'in any browser' : "you're already here", resolve('/'), 'go home')}
 		</ul>
-		<p class="credit">Apple, the Apple logo, iPhone and Mac are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc. Android is a trademark of Google LLC.</p>
+		<p class="credit">Apple, the Apple logo, iPhone and Mac are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of Apple Inc.{#if unknown || here === 'windows'}{' '}Windows is a trademark of the Microsoft group of companies.{/if}{#if unknown || here === 'android'}{' '}Android is a trademark of Google LLC. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.{/if}</p>
 	</div>
 </section>
 
 <style>
 	.get { padding-top: clamp(1.5rem, 10dvh, 6rem); }
-	.stack { width: min(100%, 27rem); margin-inline: auto; display: grid; gap: 1.75rem; }
+	.stack { width: min(100%, 27rem); margin-inline: auto; display: grid; gap: 2.5rem; }
 	header { display: grid; justify-items: center; gap: 0.5rem; text-align: center; }
 	header p { max-width: 21rem; color: var(--muted); text-wrap: balance; }
 	.icon { width: 7rem; height: 7rem; margin-bottom: 0.6rem; border: 1px solid var(--line); border-radius: 22.5%; }
-	.yours .needs { margin-top: 0.5rem; color: var(--faint); font-size: var(--t-14); }
-	.yours { min-height: 3rem; margin-top: 0.75rem; }
-	ul { margin: 0; padding: 0; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; }
-	li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; min-height: 4.75rem; padding: 0.85rem 1.25rem; }
-	li > :first-child { flex: 1 1 5rem; }
+	.yours { display: grid; justify-items: center; gap: 0.75rem; margin-top: 1.25rem; }
+	.yours .hero-pill { gap: 0.65rem; height: 3.75rem; padding: 0 2rem; font-size: var(--t-17-6); }
+	.badge img { width: auto; height: 3.5rem; }
+	ul { margin: 0; padding: 0; list-style: none; border-block: 1px solid var(--line); }
+	li { display: flex; align-items: center; gap: 1rem; min-height: 4.25rem; padding: 0.65rem 0.25rem; }
 	li + li { border-top: 1px solid var(--line); }
-	h2 { font-size: var(--t-17-6); }
-	.badge img { width: auto; height: 3rem; }
-	.soon { color: var(--faint); }
-	.here { color: var(--faint); font-size: var(--t-14); }
-	li .hero-pill { background: var(--hover); }
+	li > div { flex: 1; min-width: 0; }
+	li > a { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; color: var(--text); font-weight: 700; }
+	h2 { font-size: var(--t-16); }
+	header .note, .note { color: var(--faint); font-size: var(--t-14); }
 	.hero-pill:hover { text-decoration: none; }
 	.credit { color: var(--faint); font-size: var(--t-12-8); text-align: center; text-wrap: pretty; }
 </style>
