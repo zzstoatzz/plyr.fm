@@ -122,13 +122,26 @@ final class TryTests: XCTestCase {
     }
   }
 
-  func test02Switch() {
-    fill()
-    button("Clear from latest tracks").tap(); sleep(1); app.swipeUp(); sleep(1); shot("before")
-    let keep = app.switches["keep playing"].firstMatch
-    check(keep.waitForExistence(timeout: 8), "keep playing has a switch")
-    keep.tap(); sleep(3); shot("off"); say("switch says \(String(describing: keep.value))")
-    keep.tap(); sleep(3); shot("on"); say("switch says \(String(describing: keep.value))")
+  func test02Button() {
+    fill(); shot("full")
+    let keep = app.buttons["Keep playing"].firstMatch
+    check(keep.waitForExistence(timeout: 8), "keep playing has a button")
+    check(keep.isSelected, "it is lit to begin with")
+    keep.tap(); usleep(700_000); shot("off"); sleep(1)
+    check(!keep.isSelected, "a tap turns it off")
+    keep.tap(); usleep(700_000); shot("on"); sleep(5)
+    check(keep.isSelected, "another turns it on")
+    for name in ["your songs", "from fort knox", "from latest tracks"] {
+      let clear = button("Clear \(name)")
+      if !clear.waitForExistence(timeout: 5) { say("no clear for \(name)"); continue }
+      if !clear.isHittable { app.swipeUp(velocity: .slow); sleep(1) }
+      clear.tap(); sleep(8)
+    }
+    app.swipeDown(); sleep(4); shot("only-keep-playing")
+    check(header("keep playing").exists, "its tracks have a heading")
+    keep.tap(); sleep(5); shot("nothing-next")
+    check(keep.exists && !keep.isSelected, "with nothing next the button is still there")
+    keep.tap(); sleep(6); shot("filled-again")
   }
 
   // hold a song of the album and carry it above the first of your songs
