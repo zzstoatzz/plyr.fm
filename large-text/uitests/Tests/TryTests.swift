@@ -76,6 +76,25 @@ final class TryTests: XCTestCase {
     button("More for").tap(); sleep(2); shot("more-menu")
   }
 
+  /// Does every letter typed into search arrive? At once, then the way a person types, then after a wait.
+  func testTyping() {
+    launch(); visit("search")
+    let field = app.textFields.firstMatch
+    check(field.waitForExistence(timeout: 10), "there is a search field")
+    let value = { (field.value as? String) ?? "" }
+    field.tap(); sleep(3)
+    field.typeText("jazz"); sleep(3); say("at once: \(value())"); shot("at-once")
+    app.buttons["Clear search"].firstMatch.tap(); sleep(2)
+    for letter in ["j", "a", "z", "z"] { app.keys[letter].firstMatch.tap(); say("key \(letter): \(value())"); sleep(1) }
+    shot("keys"); check(value() == "jazz", "tapping the keys types jazz (\(value()))")
+    app.buttons["Clear search"].firstMatch.tap(); sleep(2)
+    for letter in ["b", "l", "u", "e", "s"] { app.keys[letter].firstMatch.tap() }
+    sleep(3); shot("keys-fast"); check(value() == "blues", "tapping fast types blues (\(value()))")
+    app.swipeUp(); sleep(1); shot("results")
+  }
+
+  func testRadio() { launch(); visit("radio"); look("radio"); visit("u/zzstoatzz.io"); shot("artist") }
+
   func testPages() {
     launch(); look("home")
     visit("track/trk_xbtmt2zjwlrfegqvch7fboei.3n44wsrakms2z"); look("track")
