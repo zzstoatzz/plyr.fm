@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  SHELL_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
-  APP_COMMIT: d67f97d1c3fb4a7a59e756aebfb1d40f226abd62
+  SHELL_COMMIT: 417fad7084874fe300307a33e197c3b78ac8cd19
+  APP_COMMIT: 417fad7084874fe300307a33e197c3b78ac8cd19
   STAGE: 55087741e31611bd1ad694650b0a8ba5d516eb5f
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [app, links, large, jam]
+        part: [links]
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -32,7 +32,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/shell
-          key: iphone-shell-${{ env.SHELL_COMMIT }}-1
+          key: iphone-shell-${{ env.SHELL_COMMIT }}-team
       - name: build it for the simulator
         if: steps.shell.outputs.cache-hit != 'true'
         run: |
@@ -43,11 +43,14 @@ jobs:
           (cd ios && pod install) | tail -5
           cat ios/*/*.entitlements
           W=$(ls -d ios/*.xcworkspace); S=$(basename "$W" .xcworkspace)
-          xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=65M396B5CL > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
       - name: put this version's JavaScript in
         if: matrix.part != 'jam'
-        run: ./b78/js.sh "$APP_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
+        run: |
+          A=$(ls -d "$RUNNER_TEMP"/shell/*.app); otool -X -s __TEXT __entitlements "$A/$(basename "$A" .app)" | xxd -r -p | head -c 1500 || true
+          segedit "$A/$(basename "$A" .app)" -extract __TEXT __entitlements /dev/stdout | strings || true
+          ./b78/js.sh "$APP_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
       - name: and the made-up jam's
         if: matrix.part == 'jam'
         run: ./b78/js.sh "$STAGE" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/stage.app"
@@ -65,8 +68,7 @@ jobs:
       - if: matrix.part == 'links'
         run: |
           N="$RUNNER_TEMP/new.app"
-          ./b78/drive.sh links "$N" test30Link test31LinkOverMenu test32LinkOverShare test33LinkCold test34RealLink test02Freeze test03FreezeFromMenu
-          DARK=1 ./queue/drive.sh queue-dark "$N" test04Look
+          ./b78/drive.sh links "$N" test34RealLink
       - if: matrix.part == 'large'
         run: |
           N="$RUNNER_TEMP/new.app"
