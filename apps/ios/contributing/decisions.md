@@ -172,3 +172,9 @@ nate first. Add an entry when a PR settles something.
 - The permission for queue and settings is still named for joining a Jam.
 - Sensitive artwork is not filtered from Media Session.
 - Native has no next/previous on the lock screen beyond the iOS patch.
+
+- Holding a track (2026-12-30): the finger that opens the menu can slide to an
+  action and let go to do it (`src/menu-slide.ts`); let go anywhere else and
+  the menu stays for a tap. The first action is always the one nearest the
+  finger, so a menu above the row reads from the bottom up, Apple's `priority`
+  menu order. In the queue a hold still carries the row and a swipe removes it.
