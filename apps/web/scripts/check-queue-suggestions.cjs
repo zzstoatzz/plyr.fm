@@ -99,6 +99,7 @@ async function keepPlaying(browser) {
       await page.screenshot({ path: path.join(output, '390-dark-queue-keep-playing.png') });
       await more.click();
     }
+    await continuation.locator('.labels a').nth(tracks.length - 2).waitFor(); // drawn a moment after the press
     const queued = await continuation.locator('.labels a').allTextContents();
     assert.ok(queued.length >= tracks.length - 1, 'the rest of the top tracks follow');
     assert.ok(!queued.includes(tracks[0].metadata.title), 'the playing track is not queued again');
