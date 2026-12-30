@@ -61,6 +61,9 @@ export class PickUp {
     this.wake?.();
   }
 
+  /** The connection is back: tries now instead of at the end of the wait. */
+  now() { if (this.active) this.wake?.(); }
+
   private wait(ms: number) {
     return new Promise<void>(resolve => {
       const done = () => { clearTimeout(timer); if (this.wake === done) this.wake = undefined; resolve(); };

@@ -85,3 +85,13 @@ test('a file that breaks at the same place every time runs out; one that got fur
   t.mock.timers.tick(PICK_UP_DELAYS_MS[0]); await settle();
   assert.deepEqual(further.said, ['load', 'resume']);
 });
+
+test('word that the connection is back skips the rest of the wait', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pickUp = new PickUp(), here = player(['ready']);
+  pickUp.now();
+  void pickUp.start('ice', 5, here.on);
+  pickUp.now();
+  await settle();
+  assert.deepEqual(here.said, ['load', 'resume']);
+});

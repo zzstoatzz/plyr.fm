@@ -337,10 +337,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
           setReady(false);
           if (!attached && !privateTrack) return; // the failed wait below asks where the track went before it says anything
           if (privateTrack || jam.active() || !wantsAudio.current) { setError(event.error); return; }
-          void personal.brokeOff(player.currentTime).then(followed => {
-            if (followed || request !== sequence.current) return;
-            if (settled || quiet) void goOnWith(tracks, at, request, event.error ?? 'could not play audio'); else setError(event.error);
-          });
+          if (settled || quiet) { void goOnWith(tracks, at, request, event.error); return; }
+          void personal.brokeOff(player.currentTime).then(followed => { if (!followed && request === sequence.current) setError(event.error); });
         } else if (!settled && rolling && !event.playing && !event.isBuffering) { // paused outside the app before it was heard
           rolling = false; setStarting((pending) => pending === request ? null : pending);
         } else if (!settled && ((event.playing && player.currentTime > 0) || event.didJustFinish)) {
@@ -418,6 +416,9 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     const placed = () => { const moved = sought.current; if (moved && moved.source === request) place.seconds = moved.seconds; };
     broken.current = place; sought.current = null;
     recordPlayback('broke off', { request, position: place.seconds });
+    const heard = accounting.listen();
+    // asked beside the tries: with the connection gone the answer can take half a minute
+    void personal.brokeOff(place.seconds).then(followed => { if (followed && broken.current === place) pickUp.stop(); });
     await pickUp.start(track.id, place.seconds, {
       wanted: () => here() && wantsAudio.current,
       waiting: () => { placed(); show(); },
@@ -433,6 +434,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       resume: async () => {
         placed();
         await seekTo(place.seconds);
+        if (heard) accounting.carry(heard); // still the same listen
         if (here() && wantsAudio.current) { recordPlayback('picked up', { request, position: place.seconds }); startAudio(); sendKeptProblems(); }
       },
       giveUp: () => { if (here()) { setResolving(false); setPendingSeek(null); setError(message); } },
