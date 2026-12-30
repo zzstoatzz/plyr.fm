@@ -1,12 +1,12 @@
 name: open the desktop app
-# temporary: opens the public plyr.fm 0.2.4 on a clean mac and photographs it. the branch goes away afterwards
+# temporary: installs the public plyr.fm 0.2.3 on a clean mac and lets it update itself to 0.2.4. the branch goes away afterwards
 on:
   push:
     branches: [try-desktop-0.2.3]
 permissions:
   contents: read
 jobs:
-  open:
+  update:
     strategy:
       fail-fast: false
       matrix:
@@ -14,33 +14,40 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - name: open it like a stranger
+      - name: update itself from the real file
         run: |
-          set -x
-          sw_vers; uname -m; mkdir shots
-          curl -fsSo plyr.dmg https://images.plyr.fm/desktop/0.2.4/plyr.fm.dmg
-          shasum -a 256 plyr.dmg | tee /dev/stderr | grep -q c0d0d8e37c3d0242b62421346af9e4a36029ff65bb7e79f821973ca50db6711d
-          spctl -a -vv -t open --context context:primary-signature plyr.dmg
-          hdiutil attach -nobrowse plyr.dmg
-          ls /Volumes/*/
+          A=/Applications/plyr.fm.app
+          version() { defaults read $A/Contents/Info CFBundleShortVersionString; }
+          # an ordinary quit, like cmd-Q
+          quit() { osascript -l JavaScript -e 'ObjC.import("AppKit"); var a = $.NSRunningApplication.runningApplicationsWithBundleIdentifier("fm.plyr.desktop"); a.count ? a.objectAtIndex(0).terminate : "not running"'; }
+          sw_vers -productVersion; uname -m; mkdir shots
+          curl -fsS https://plyr.fm/desktop/latest.json | grep '"version"'
+          curl -fsSo old.dmg https://images.plyr.fm/desktop/0.2.3/plyr.fm.dmg
+          hdiutil attach -nobrowse old.dmg > /dev/null
           cp -R /Volumes/plyr.fm*/plyr.fm.app /Applications/
-          defaults read /Applications/plyr.fm.app/Contents/Info CFBundleShortVersionString
-          codesign --verify --deep --strict -v /Applications/plyr.fm.app
-          spctl -a -vv /Applications/plyr.fm.app
-          # no connection to plyr.fm at first
-          printf '127.0.0.1 plyr.fm\n::1 plyr.fm\n' | sudo tee -a /etc/hosts; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true; sleep 3; curl -sS -m 5 -o /dev/null https://plyr.fm && echo "plyr.fm reachable" || echo "plyr.fm NOT reachable"
-          sudo log config --mode "level:info" || true
-          open /Applications/plyr.fm.app
-          sleep 15; screencapture -x shots/1-no-connection.png
-          sudo sed -i '' '/ plyr.fm$/d' /etc/hosts; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true; sleep 3; curl -sS -m 5 -o /dev/null https://plyr.fm && echo "plyr.fm reachable" || echo "plyr.fm NOT reachable"
-          sleep 25; screencapture -x shots/2-back-online.png
-          pgrep -lf plyr.fm.app
-          kill -TERM "$(pgrep -f plyr.fm.app/Contents/MacOS | head -1)"; sleep 3
-          open /Applications/plyr.fm.app
-          sleep 15; screencapture -x shots/3-opened-again.png
-          pgrep -lf plyr.fm.app/Contents/MacOS
-          lsof -nP -iTCP -sTCP:ESTABLISHED | grep -iE 'plyr|WebKit' | head -5 || true
+          hdiutil detach /Volumes/plyr.fm* > /dev/null
+          echo "before: $(version)"
+          open $A; sleep 40; screencapture -x shots/1-old-version.png
+          pgrep -lf $A/Contents/MacOS
+          echo "still running, on disk: $(version)"
+          quit
+          for i in $(seq 20); do pgrep -f $A/Contents/MacOS > /dev/null || break; sleep 1; done; echo "closed after ${i}s"
+          echo "after the quit: $(version)"
+          codesign --verify --deep --strict -v $A; spctl -a -vv $A; xcrun stapler validate $A | tail -1
+          lipo -archs $A/Contents/MacOS/*
+          open $A; sleep 15; screencapture -x shots/2-new-version.png
+          pgrep -lf $A/Contents/MacOS
+          quit; sleep 5; echo "after another quit: $(version)"
           ls ~/Library/Logs/DiagnosticReports | grep -i plyr && exit 1 || echo 'no crash reports'
+          test "$(version)" = 0.2.4
+      - name: the question for a browser download
+        run: |
+          curl -fsSo new.dmg https://images.plyr.fm/desktop/0.2.4/plyr.fm.dmg
+          xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;$(uuidgen)" new.dmg
+          hdiutil attach -nobrowse new.dmg > /dev/null
+          rm -rf /Applications/plyr.fm.app; cp -R /Volumes/plyr.fm*/plyr.fm.app /Applications/
+          xattr -p com.apple.quarantine /Applications/plyr.fm.app || xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;$(uuidgen)" /Applications/plyr.fm.app
+          (open /Applications/plyr.fm.app &) ; sleep 12; screencapture -x shots/3-downloaded-question.png
       - if: always()
         uses: actions/upload-artifact@v4
         with:
