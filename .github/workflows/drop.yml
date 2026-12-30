@@ -20,12 +20,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [OLD, NEW]
+        part: [NEW]
     steps:
       - uses: actions/checkout@v4
       - name: get the app
         run: |
-          git clone --filter=blob:none --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr"
+          for wait in 20 40 80 0; do rm -rf "$RUNNER_TEMP/plyr"; git clone --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr" && break; sleep $wait; done
           cd "$RUNNER_TEMP/plyr"; git checkout -q "$SHELL_COMMIT"; git log --oneline -1
           npm i -g bun; bun install --frozen-lockfile
       - id: shell
