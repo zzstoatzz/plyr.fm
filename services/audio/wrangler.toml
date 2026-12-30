@@ -42,6 +42,11 @@ bucket_name = "plyr-next-audio"
 binding = "IMAGES"
 bucket_name = "plyr-next-images"
 
+# the first plyr.fm's audio, only ever read: an earlier version of a track can be there (src/versions.ts)
+[[r2_buckets]]
+binding = "OLD_AUDIO"
+bucket_name = "audio-prod"
+
 [images]
 binding = "IMAGES_API"
 

@@ -7,6 +7,7 @@ import { routeAppIcons } from "./app-icons.ts";
 import { verifyCapability } from "./upload-capability.ts";
 import { SNIFF_BYTES, sniffAudioType } from "./audio-sniff.ts";
 import { decidedFile, decide, fileAt, isServed, oldFile, remove, ruleOf, said, settled, noteRefusal } from "./served.ts";
+import { measure, privately, readOld, versionAt } from "./versions.ts";
 import { requestedSpan, streamStart } from "./stream-start.ts";
 export { OwnerUploads } from "./upload-worker.ts";
 
@@ -15,6 +16,7 @@ export { OwnerUploads } from "./upload-worker.ts";
 //   GET/HEAD /audio/{cid}  public, Range-capable, immutable
 //            ?stream       the same from its first audio frame, for players (stream-start.ts)
 //            404 while no public track may play it (served.ts, which also answers for audio.plyr.fm and images.plyr.fm)
+//   GET/HEAD /v1/versions/{claim}  audio a track had before, for its artist (versions.ts)
 //   PUT      /audio/{cid}  bearer UPLOAD_TOKEN (the backend mirror) or an upload
 //                          capability (the uploading client); body must hash to the cid
 //
@@ -105,14 +107,16 @@ export default {
     }
     const decided = decidedFile(pathname);
     if (decided) {
-      if (request.method !== "PUT" && request.method !== "DELETE") return text(405, "method not allowed", { allow: "PUT, DELETE" });
+      if (!["GET", "PUT", "DELETE"].includes(request.method)) return text(405, "method not allowed", { allow: "GET, PUT, DELETE" });
       if (!env.UPLOAD_TOKEN || !(await authorized(request, env.UPLOAD_TOKEN))) return text(401, "unauthorized");
+      if (request.method === "GET") return measure(decided, env.AUDIO, env.OLD_AUDIO);
       if (request.method === "DELETE") return remove(env.AUDIO, env.IMAGES, decided, new URL(request.url).searchParams.get("turn"));
       const answer = await decide(env.AUDIO, decided, request);
       if (!decided.startsWith("images/") || !answer.ok || await answer.clone().text() !== "no") return answer;
       // not done until the cached copies are gone: the ingester asks again
       return await images(ctx, env).forget(decided.slice("images/".length)) ? answer : text(503, "still cached");
     }
+    if (pathname.startsWith("/v1/versions/")) return version(request, env, ctx);
     const file = request.method === "GET" || request.method === "HEAD" ? fileAt(pathname) : null;
     if (!file) return route(request, env, ctx);
     // asked side by side, so a play waits for one read of the bucket, not two
@@ -123,6 +127,18 @@ export default {
     return text(404, "not found", { "cache-control": "no-store" });
   },
 };
+
+/** One of a track's versions, for its artist (versions.ts), whether or not it is served to everyone. */
+async function version(request, env, ctx) {
+  if (request.method === "OPTIONS") return privately(new Response(null, { status: 204, headers: { "access-control-allow-methods": "GET, HEAD, OPTIONS", "access-control-allow-headers": "range" } }));
+  if (request.method !== "GET" && request.method !== "HEAD") return text(405, "method not allowed", { allow: "GET, HEAD, OPTIONS" });
+  const url = new URL(request.url);
+  const file = await versionAt(url.pathname.slice("/v1/versions/".length), env.UPLOAD_CAPABILITY_SECRET);
+  if (!file) return privately(text(403, "this address has run out"));
+  if (file.startsWith("old/")) return privately(await readOld(request, file, env.OLD_AUDIO));
+  const original = file.startsWith("media/") && url.searchParams.has("original") ? "/original" : "";
+  return privately(await route(new Request(`${url.origin}/${file}${original}`, { method: request.method, headers: request.headers }), env, ctx));
+}
 
 async function route(request, env, ctx) {
   const upload = await routeUpload(request, env) ?? await routeLegacyGated(request, env) ?? await routeGenres(request, env);

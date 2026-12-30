@@ -30,6 +30,8 @@
   import Icon from '$lib/ui/Icon.svelte';
   import { displayUrl } from '@plyr/next-core/artwork';
   import EditorPanel from './EditorPanel.svelte';
+  import TrackVersions from './TrackVersions.svelte';
+  import type { TrackVersion } from '@plyr/next-core/publishing/track-versions';
   import { notThere } from '@plyr/next-core/moved-track';
   import { movedTrack } from './moved-track';
   import AccessPicker from '$lib/publishing/AccessPicker.svelte';
@@ -155,6 +157,14 @@
       if (now) return follow(now);
       failure = sayFailure(cause, 'could not load this track.');
     } finally { if (current()) loading = false; }
+  }
+
+  /** An earlier version is back: what's typed here stays, and saves on top of the record as it is now. */
+  async function audioChanged(version: TrackVersion) {
+    const read = await source.revision();
+    if (!current()) return;
+    revision = read;
+    if (track) track = { ...track, metadata: { ...track.metadata, duration_seconds: version.durationSeconds ?? null } };
   }
 
   function chooseAudio(file?: File) {
@@ -301,11 +311,12 @@
             <button type="button" class="chip action" disabled={locked} onclick={() => { audio = undefined; if (audioInput) audioInput.value = ''; }}>keep current audio</button>
           {:else if canReplace}
             <button type="button" class="chip action" disabled={locked || conflict} onclick={() => audioInput?.click()}><Icon name="wave" size={15} />replace audio</button>
+            {#if track}<TrackVersions uri={track.record.uri} title={track.metadata.title} cover={track.media.artwork?.url ?? undefined} {account} disabled={locked || conflict} onrestored={audioChanged} />{/if}
           {/if}
         </div>
         {#if hidden && !account.privateEditing}<p class="subtle note">to change anything but who can listen, <a href={resolve(`/login?${new URLSearchParams({ return_to: `/edit-track/${encodeURIComponent(id)}` })}`)}>sign in again</a>.</p>{/if}
         {#if artwork === null}<p class="subtle note">the cover will be removed when you save.</p>{/if}
-        {#if audio}<p class="subtle note">the new audio uploads in the background and the track plays its current audio until it’s ready. title, likes and playlists stay. keep your original: this can't be undone here.</p>{/if}
+        {#if audio}<p class="subtle note">the new audio uploads in the background and the track plays its current audio until it’s ready. title, likes and playlists stay. the audio it has now stays under versions, so you can put it back.</p>{/if}
       </div>
     </header>
 

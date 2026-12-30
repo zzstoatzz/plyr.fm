@@ -1232,9 +1232,10 @@ test "composed PostgreSQL reads use verified records and authoritative account s
         .like_collection = "fm.plyr.dev.like",
     };
     const list_store = verified_list_implementation.store();
-    const legacy_cover_url = "https://images.plyr.fm/images/legacy-cover.png";
+    const legacy_cover_url = "https://images.plyr.fm/legacy-cover.png";
     _ = try pool.exec("INSERT INTO plyr_index.legacy_album_covers VALUES ($1, $2)", .{
-        album_list_uri, legacy_cover_url,
+        // as an old album says it; it's handed out as our own address
+        album_list_uri, "https://pub-308b393655d9474fa790a0ff4200a3ca.r2.dev/legacy-cover.png",
     });
     const cover_cid = try zat.Cid.create(a, 1, zat.cbor.Codec.raw, zat.cbor.HashFn.sha2_256, "album cover");
     const cover_cid_text = try cover_cid.toString(a);

@@ -19,12 +19,10 @@ CELL = 64
 BUCKET = "plyr-next-images"
 ORIGIN = "https://media.plyr.fm"
 MAX_BYTES = 30_000_000
-LEGACY_BUCKET = "https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/images/"
 
 
 def sources(url: str) -> list[str]:
     """small copies of a cover first, then the original (as core's artwork.ts)."""
-    url = url.replace(LEGACY_BUCKET, "https://images.plyr.fm/images/")
     if url.startswith("https://images.plyr.fm/"):
         return [re.sub(r"\.\w+$", "_thumb.webp", url), url]
     if url.startswith(f"{ORIGIN}/images/"):

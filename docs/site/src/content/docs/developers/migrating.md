@@ -138,7 +138,9 @@ form.
 
 - developer tokens (`/auth/developer-tokens`, `/auth/dev-token/…`) and the
   old sign-in routes under `/auth/`
-- track revisions and restoring old audio (`/tracks/{id}/revisions`)
+- the track revisions routes (`/tracks/{id}/revisions`). artists hear and
+  restore earlier audio under versions when they edit a track on plyr.fm; there's
+  no public route for it.
 - shared queue and now-playing sync (`/queue/`, `/now-playing/`)
 - `/for-you/`, `/discover/network`, `/preferences/`, `/tracks/liked`,
   `/tracks/me` and the rest of the signed-in-only routes. sign in with OAuth
