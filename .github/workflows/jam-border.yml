@@ -1,0 +1,48 @@
+name: jam border
+# temporary: photographs the mini player's border in a made-up jam: no accounts, no service
+on:
+  push:
+    branches: [try-iphone-77]
+    paths: ['jam-border/**', '.github/workflows/jam-border.yml']
+permissions:
+  contents: read
+env:
+  SHELL_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
+  APP_COMMIT: 897ae9935d5bc29fb26e035734e3debace02077a
+  EXPO_PUBLIC_SITE_URL: https://plyr.fm
+  LANG: en_US.UTF-8
+  EXPO_NO_TELEMETRY: 1
+jobs:
+  shoot:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: get the app
+        run: |
+          git clone --filter=blob:none --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr"
+          cd "$RUNNER_TEMP/plyr"; git checkout -q "$SHELL_COMMIT"; git log --oneline -1
+          npm i -g bun; bun install --frozen-lockfile
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/shell
+          key: iphone-shell-${{ env.SHELL_COMMIT }}-1
+          fail-on-cache-miss: true
+      - name: put this version's JavaScript in
+        run: PATCH=lab.patch ./jam-border/js.sh "$APP_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/look.app"
+      - name: build the tests
+        run: |
+          brew install -q xcodegen
+          (cd jam-border/uitests && xcodegen)
+          xcodebuild build-for-testing -quiet -project jam-border/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
+      - name: shoot
+        run: |
+          A="$RUNNER_TEMP/look.app"
+          DARK=1 ./jam-border/drive.sh dark "$A" test01Looks test02Press
+          ./jam-border/drive.sh light "$A" test01Looks
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
+          retention-days: 1
