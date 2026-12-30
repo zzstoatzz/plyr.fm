@@ -54,26 +54,41 @@ final class TryTests: XCTestCase {
     check(then > first + 2, "\(words): the song is moving")
   }
 
-  /// plays, and loses the connection with 20 s of the song here. Returns where it broke off.
-  func breakOff(_ how: String = "503", wait: Int = 90) -> Double {
+  /// plays, loses the connection with 20 s of the song here, waits for the sound to run out and presses pause and play:
+  /// the player itself waits, and the app gives up on it after 15 s. Returns where it broke off.
+  func breakOff(_ how: String = "cut") -> Double {
     ask("mode/limit"); launch()
     let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play ' AND label != 'Play'")).firstMatch
     _ = row.waitForExistence(timeout: 30); row.tap()
     check(mini.waitForExistence(timeout: 20), "a tap on play brings up the player")
-    check(until(30) { $0.contains("playing=true") && !$0.contains("at=0.0") }, "it plays")
+    check(until(40) { $0.contains("playing=true") && !$0.contains("at=0.0") }, "it plays")
     mini.tap(); _ = close.waitForExistence(timeout: 10)
     let got = app.buttons["got it"].firstMatch
     if got.waitForExistence(timeout: 3) { got.tap() }
     shot("playing"); ask("mode/\(how)")
-    check(until(wait) { $0.contains("ready=false") || !$0.contains("error=null") }, "\(how): the drop reaches the player")
-    shot("broke-off"); say("PASS? state \(state())")
-    return 20
+    check(until(60) { $0.contains("playing=false") && !$0.contains("at=0.0") }, "the sound runs out"); shot("ran-out")
+    let broke = at()
+    app.buttons["Pause"].firstMatch.tap(); sleep(1); app.buttons["Play"].firstMatch.tap(); shot("pressed-play")
+    check(until(30) { $0.contains("ready=false") || !$0.contains("error=null") }, "the app sees the drop")
+    shot("broke-off"); say("PASS? state \(state()) broke at \(broke)")
+    return broke
   }
 
-  // which kinds of drop the player gives up on, and which it waits out by itself
-  func test60Reset() { _ = breakOff("short", wait: 60) }
-  func test61Hang() { _ = breakOff("hang", wait: 75) }
-  func test62Error() { _ = breakOff("503", wait: 60) }
+  func test65Before() { _ = breakOff(); sleep(8); shot("after"); say("PASS? state \(state())") }
+
+  /// the next song is asked for while the connection is gone, which comes back 20 s later
+  func test66NextWhileGone() {
+    ask("mode/back"); launch()
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play ' AND label != 'Play'")).firstMatch
+    _ = row.waitForExistence(timeout: 30); row.tap()
+    check(until(40) { $0.contains("playing=true") && !$0.contains("at=0.0") }, "it plays")
+    mini.tap(); _ = close.waitForExistence(timeout: 10)
+    let got = app.buttons["got it"].firstMatch
+    if got.waitForExistence(timeout: 3) { got.tap() }
+    ask("mode/cut"); app.buttons["Next"].firstMatch.tap(); sleep(18); shot("next-while-gone"); say("PASS? state \(state())")
+    ask("mode/back")
+    check(until(25) { $0.contains("playing=true") && $0.contains("ready=true") }, "it plays by itself once the connection is back"); shot("next-plays")
+  }
 
   func test70Back() {
     let broke = breakOff(); sleep(6); shot("still-gone"); say("PASS? state \(state())")
