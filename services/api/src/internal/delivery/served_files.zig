@@ -23,6 +23,9 @@
 //! every track that ever named it in public (`plyr_catalog.track_files`, kept by
 //! a trigger on the track projection). Each must be known not to be public: a
 //! record this index doesn't have is not proof of anything, and leaves the file up.
+//! Anyone can name a file, so an account's records count only for its own
+//! (migration 0096). When plyr.fm can't tell, this asks the account's server for
+//! the file: whoever has it there is publishing their own copy.
 //!
 //! The order of writes keeps a public track from being handed out with a file
 //! that isn't served. Closing says so in `closed_files` first and tells the
@@ -81,6 +84,12 @@ fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: blob_
     var transport = zat.HttpTransport.initWithUserAgent(io, allocator, user_agent);
     defer transport.deinit();
     var worker: AudioWorker = .{ .io = io, .allocator = allocator, .settings = settings, .transport = &transport };
+    var identity = zat.DidResolver.init(io, allocator);
+    defer identity.deinit();
+    identity.transport.user_agent = user_agent;
+    var pds_transport = zat.HttpTransport.initWithUserAgent(io, allocator, user_agent);
+    defer pds_transport.deinit();
+    const servers: Servers = .{ .io = io, .allocator = allocator, .identity = &identity, .transport = &pds_transport };
     const store: store_module.PostgresServedFilesStore = .{ .pool = pool };
     while (true) {
         const changed = batch(io, allocator, store, worker.audio()) catch |err| blk: {
@@ -88,6 +97,11 @@ fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: blob_
             break :blk 0;
         };
         if (changed != 0) continue;
+        const proven = askOwners(allocator, store, servers) catch |err| blk: {
+            log.err("asking whose files they are failed: {}", .{err});
+            break :blk 0;
+        };
+        if (proven != 0) continue;
         measure(allocator, .{ .pool = pool }, &worker) catch |err| log.err("measuring versions failed: {}", .{err});
         if (std.c.getenv("CLOSED_FILES_GO_FROM")) |from| deleteExpired(io, allocator, store, worker.audio(), std.mem.span(from)) catch |err|
             log.err("deleting closed files failed: {}", .{err});
@@ -110,6 +124,41 @@ fn batch(io: std.Io, allocator: std.mem.Allocator, store: store_module.PostgresS
     }
     return changed;
 }
+
+/// Asks about a few files, so one that goes private never waits long behind
+/// them. Returns how many turned out to be the account's.
+fn askOwners(allocator: std.mem.Allocator, store: store_module.PostgresServedFilesStore, servers: Servers) !usize {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    var proven: usize = 0;
+    for (try store.unproven(arena.allocator(), 2)) |claim| {
+        const has_it = if (servers.have(claim)) true else |err| blk: {
+            log.info("{s} names {s}, not found on its server: {s}", .{ claim.owner_did, claim.file, @errorName(err) });
+            break :blk false;
+        };
+        try store.answered(claim, has_it);
+        proven += @intFromBool(has_it);
+    }
+    return proven;
+}
+
+/// The accounts' own servers.
+const Servers = struct {
+    io: std.Io,
+    allocator: std.mem.Allocator,
+    identity: *zat.DidResolver,
+    transport: *zat.HttpTransport,
+
+    /// An error when the account's server doesn't hand out these very bytes.
+    fn have(self: Servers, claim: store_module.Claim) !void {
+        // 'audio/{cid}' or 'images/{cid}'
+        const slash = std.mem.findScalar(u8, claim.file, '/') orelse return error.InvalidBlobCid;
+        const cid = claim.file[slash + 1 ..];
+        const bytes = try blob_mirror.fetchOwnBlob(self.io, self.allocator, self.identity, self.transport, claim.owner_did, cid);
+        defer self.transport.allocator.free(bytes);
+        try blob_mirror.verifyBlob(self.allocator, cid, bytes);
+    }
+};
 
 fn deleteExpired(io: std.Io, allocator: std.mem.Allocator, store: store_module.PostgresServedFilesStore, audio: store_module.Audio, from: []const u8) !void {
     var arena = std.heap.ArenaAllocator.init(allocator);

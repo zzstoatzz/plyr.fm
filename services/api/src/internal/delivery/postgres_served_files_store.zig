@@ -22,6 +22,9 @@ pub const Audio = struct {
 
 pub const Settled = enum { opened, closed, failed, unchanged };
 
+/// An account that named a file.
+pub const Claim = struct { file: []const u8, owner_did: []const u8 };
+
 pub const Error = error{ StoreUnavailable, CorruptProjection, OutOfMemory };
 
 /// How long a file waits after the worker didn't answer.
@@ -80,6 +83,29 @@ pub const PostgresServedFilesStore = struct {
             "UPDATE plyr_catalog.closed_files SET applied = TRUE, failed_at_us = 0 WHERE file_key = $1", .{file}) catch |err|
             return failed(conn, "file state", err);
         return if (serve) .opened else .closed;
+    }
+
+    /// Files named by an account they aren't known to be from, whose own server
+    /// can say. One that said no is asked again after as long as it has been, up to
+    /// a day. Allocations belong to `allocator`.
+    pub fn unproven(self: PostgresServedFilesStore, allocator: std.mem.Allocator, limit: u32) Error![]const Claim {
+        const conn = self.pool.acquire() catch return error.StoreUnavailable;
+        defer self.pool.release(conn);
+        var result = conn.query(unproven_query, .{@as(i64, limit)}) catch |err| return failed(conn, "files to ask about", err);
+        defer result.deinit();
+        var claims: std.ArrayList(Claim) = .empty;
+        while (result.next() catch return error.StoreUnavailable) |row| try claims.append(allocator, .{
+            .file = try allocator.dupe(u8, row.get([]const u8, 0) catch return error.CorruptProjection),
+            .owner_did = try allocator.dupe(u8, row.get([]const u8, 1) catch return error.CorruptProjection),
+        });
+        return claims.toOwnedSlice(allocator);
+    }
+
+    /// Keeps what the account's server said.
+    pub fn answered(self: PostgresServedFilesStore, claim: Claim, has_it: bool) Error!void {
+        const conn = self.pool.acquire() catch return error.StoreUnavailable;
+        defer self.pool.release(conn);
+        _ = conn.exec(answered_query, .{ claim.file, claim.owner_did, has_it }) catch |err| return failed(conn, "whose file it is", err);
     }
 
     /// Closed files to delete now. Only those closed at `from` or later, a
@@ -154,13 +180,16 @@ const returned_query =
     \\WHERE f.left_behind AND a.repo_did = f.owner_did AND a.available
 ;
 
-/// What names each file, a row for each kind of thing. `used`: something public
+/// What names each file, a row for each kind of thing. A name from an account the
+/// file isn't known to be from doesn't count (migration 0096). `used`: something public
 /// does now. `unused`: everything that did is known not to be public now, or to
 /// have named other audio for a day: someone
 /// can be hours into the old one, or have it queued. Neither is a guess: a record
 /// missing from the index makes both false, and nothing changes. A replaced cover
 /// stays: pages and link previews elsewhere go on showing it.
 fn usage(comptime filter: []const u8) []const u8 {
+    const own = "\nWHERE f.proven" ++ (if (filter.len == 0) "" else " AND " ++ filter) ++ "\nGROUP BY f.file_key\nUNION ALL\n";
+    const any = if (filter.len == 0) "f.file_key IS NOT NULL" else filter;
     return
     \\SELECT f.file_key,
     \\  COALESCE(bool_or(f.current AND a.available AND NOT v.deleted
@@ -172,7 +201,7 @@ fn usage(comptime filter: []const u8) []const u8 {
     \\FROM plyr_catalog.track_files AS f
     \\LEFT JOIN plyr_index.track_records AS v ON v.record_uri = f.record_uri
     \\LEFT JOIN plyr_index.account_availability AS a ON a.repo_did = f.owner_did
-    ++ "\n" ++ filter ++ "\nGROUP BY f.file_key\nUNION ALL\n" ++
+    ++ own ++
         // a cover shows while any record that names it exists, whoever may listen
         \\SELECT f.file_key,
         \\  COALESCE(bool_or(f.current AND a.available AND NOT COALESCE(v.deleted, l.deleted, p.deleted)), FALSE) AS used,
@@ -183,24 +212,50 @@ fn usage(comptime filter: []const u8) []const u8 {
         \\LEFT JOIN plyr_index.list_records AS l ON l.record_uri = f.record_uri
         \\LEFT JOIN plyr_index.profile_records AS p ON p.record_uri = f.record_uri
         \\LEFT JOIN plyr_index.account_availability AS a ON a.repo_did = f.owner_did
-    ++ "\n" ++ filter ++ "\nGROUP BY f.file_key\nUNION ALL\n" ++
-        // someone's picture, what they put behind their page, and the atlas's one
-        // sheet of covers. most people's pictures aren't here: the worker reads
-        // those off their own profile (services/audio/src/images.ts, `pictureOf`)
+    ++ own ++
+        // someone's picture and what they put behind their page, unless it is
+        // someone else's cover: then that artist's records decide. most people's
+        // pictures aren't here: the worker reads those off their own profile
+        // (services/audio/src/images.ts, `pictureOf`)
         \\SELECT f.file_key, TRUE, TRUE FROM (
-        \\  SELECT plyr_catalog.cover_key(avatar_url) AS file_key FROM plyr_index.actor_identities
+        \\  SELECT plyr_catalog.cover_key(avatar_url) AS file_key, did FROM plyr_index.actor_identities
         \\    WHERE avatar_url NOT LIKE 'https://cdn.bsky.app/%'
-        \\  UNION ALL SELECT plyr_catalog.cover_key(value #>> '{backdrop,image}') FROM plyr_account.preferences
-        \\  UNION ALL SELECT plyr_catalog.cover_key(body #>> '{sheet,src}') FROM plyr_index.atlas_snapshots) AS f
-    ++ "\n" ++ (if (filter.len == 0) "WHERE f.file_key IS NOT NULL" else filter) ++ "\nUNION ALL\n" ++
+        \\  UNION ALL SELECT plyr_catalog.cover_key(value #>> '{backdrop,image}'), owner_did FROM plyr_account.preferences) AS f
+        \\WHERE (plyr_catalog.is_own_file(f.file_key, f.did)
+        \\  OR NOT EXISTS (SELECT 1 FROM plyr_catalog.cover_files AS n WHERE n.file_key = f.file_key AND n.proven))
+    ++ " AND " ++ any ++ "\nUNION ALL\n" ++
+        // the atlas's one picture of every cover, while each of them is served
+        \\SELECT f.file_key, NOT f.outdated, TRUE FROM (
+        \\  SELECT plyr_catalog.cover_key(body #>> '{sheet,src}') AS file_key, plyr_catalog.sheet_outdated(body -> 'sheet') AS outdated
+        \\  FROM plyr_index.atlas_snapshots) AS f
+    ++ "\nWHERE " ++ any ++ "\nUNION ALL\n" ++
         // a served file no record ever named was one of those three. maps are kept
         // for an hour by whoever read them, so the last sheet outlives its map a little
         \\SELECT f.file_key, FALSE, COALESCE((SELECT built_at < now() - interval '2 hours' FROM plyr_index.atlas_snapshots), FALSE)
         \\FROM (SELECT o.file_key FROM plyr_catalog.open_files AS o
         \\  WHERE NOT EXISTS (SELECT 1 FROM plyr_catalog.track_files AS t WHERE t.file_key = o.file_key)
-        \\    AND NOT EXISTS (SELECT 1 FROM plyr_catalog.cover_files AS t WHERE t.file_key = o.file_key)) AS f
-    ++ "\n" ++ filter;
+        \\    AND NOT EXISTS (SELECT 1 FROM plyr_catalog.cover_files AS t WHERE t.file_key = o.file_key)
+        \\    AND NOT EXISTS (SELECT 1 FROM plyr_index.atlas_snapshots AS m WHERE plyr_catalog.cover_key(m.body #>> '{sheet,src}') = o.file_key)) AS f
+    ++ "\nWHERE " ++ any;
 }
+
+const unproven_query =
+    \\SELECT f.file_key, f.owner_did FROM (
+    \\  SELECT file_key, owner_did, named_at, asked_at, proven, current FROM plyr_catalog.track_files
+    \\  UNION ALL SELECT file_key, owner_did, named_at, asked_at, proven, current FROM plyr_catalog.cover_files) AS f
+    \\JOIN plyr_index.account_availability AS a ON a.repo_did = f.owner_did AND a.available
+    \\WHERE NOT f.proven AND f.current AND (f.file_key LIKE 'audio/%' OR f.file_key LIKE 'images/%')
+    \\  AND (f.asked_at IS NULL OR now() - f.asked_at > GREATEST(interval '1 minute', LEAST(interval '1 day', f.asked_at - f.named_at)))
+    \\GROUP BY f.file_key, f.owner_did
+    \\ORDER BY min(f.asked_at) NULLS FIRST, min(f.named_at) LIMIT $1
+;
+
+const answered_query =
+    \\WITH covers AS (UPDATE plyr_catalog.cover_files SET proven = $3, asked_at = now()
+    \\  WHERE file_key = $1 AND owner_did = $2 AND NOT proven)
+    \\UPDATE plyr_catalog.track_files SET proven = $3, asked_at = now()
+    \\WHERE file_key = $1 AND owner_did = $2 AND NOT proven
+;
 
 fn disagreeing(comptime column: []const u8, comptime filter: []const u8) []const u8 {
     return "SELECT " ++ column ++ " FROM (SELECT file_key, bool_or(used) AS used, bool_and(unused) AS unused FROM (\n" ++
@@ -217,7 +272,7 @@ const due_query = disagreeing("u.file_key", "") ++ "\n" ++
     \\LIMIT $2
 ;
 
-const wanted_query = disagreeing("u.used", "WHERE f.file_key = $1");
+const wanted_query = disagreeing("u.used", "f.file_key = $1");
 
 // Unconfirmed until the worker answers, whichever way it is asked.
 const close_query =
@@ -264,7 +319,7 @@ const unneeded =
     \\    SELECT 1 FROM plyr_catalog.track_files AS f
     \\    LEFT JOIN plyr_index.track_records AS v ON v.record_uri = f.record_uri
     \\    LEFT JOIN plyr_index.account_availability AS a ON a.repo_did = f.owner_did
-    \\    WHERE f.file_key = c.file_key AND (f.left_behind OR NOT COALESCE(a.unavailable_reason = 'deleted'
+    \\    WHERE f.file_key = c.file_key AND f.proven AND (f.left_behind OR NOT COALESCE(a.unavailable_reason = 'deleted'
     \\      OR a.available AND (v.deleted OR v.audio_space IS NOT NULL), FALSE)))
     \\  AND NOT EXISTS (
     \\    SELECT 1 FROM plyr_catalog.cover_files AS f
@@ -272,7 +327,7 @@ const unneeded =
     \\    LEFT JOIN plyr_index.list_records AS l ON l.record_uri = f.record_uri
     \\    LEFT JOIN plyr_index.profile_records AS p ON p.record_uri = f.record_uri
     \\    LEFT JOIN plyr_index.account_availability AS a ON a.repo_did = f.owner_did
-    \\    WHERE f.file_key = c.file_key AND (f.left_behind OR NOT COALESCE(a.unavailable_reason = 'deleted'
+    \\    WHERE f.file_key = c.file_key AND f.proven AND (f.left_behind OR NOT COALESCE(a.unavailable_reason = 'deleted'
     \\      OR a.available AND COALESCE(v.deleted, l.deleted, p.deleted), FALSE))))
 ;
 
@@ -413,6 +468,13 @@ const Fixture = struct {
         , .{ @as([]const u8, did), available });
     }
 
+    fn hasSheet(self: *Fixture) !bool {
+        var row = (try self.pool.row("SELECT body::jsonb ? 'sheet' FROM (" ++
+            @import("../metrics/postgres_platform_stats_store.zig").atlas_query ++ ") AS m(body)", .{"c"})).?;
+        defer row.deinit() catch {};
+        return row.get(bool, 0);
+    }
+
     /// Whether a public track reads as not playable yet.
     fn hidden(self: *Fixture, comptime uri: []const u8) !bool {
         var row = (try self.pool.row("SELECT " ++ comptime @import("postgres_mirror_store.zig").fileClosed("v") ++
@@ -434,6 +496,9 @@ const day_later = "UPDATE plyr_catalog.track_files SET replaced_at = replaced_at
 const cid_a = "b" ++ @as([58]u8, @splat('a'));
 const cid_b = "b" ++ @as([58]u8, @splat('c'));
 const media = "media/" ++ @as([64]u8, @splat('0')) ++ "/01234567-89ab-cdef-0123-456789abcdef";
+
+/// an upload by did:eve
+const eves = "media/2e968c446f32af7d995045a50104c872557534f847cae57341e4081cfa8ccbe6/01234567-89ab-cdef-0123-456789abcdef";
 
 test "a file is served exactly while a public track may use it" {
     const postgres_test_lock = @import("../testing/postgres_lock.zig");
@@ -496,6 +561,10 @@ test "a file is served exactly while a public track may use it" {
     , .{});
     _ = try pool.exec(@embedFile("migration_0094_open_files"), .{});
     _ = try pool.exec(@embedFile("migration_0095_track_versions"), .{});
+    _ = try pool.exec(@embedFile("migration_0096_own_files"), .{});
+    // everyone here has their own copy; the next test is about those who don't
+    _ = try pool.exec("ALTER TABLE plyr_catalog.track_files ALTER COLUMN proven SET DEFAULT TRUE", .{});
+    _ = try pool.exec("ALTER TABLE plyr_catalog.cover_files ALTER COLUMN proven SET DEFAULT TRUE", .{});
     try f.sweep();
     // the worker hears about everything public, and nothing else: the account that is gone keeps its file closed to come
     for ([_][]const u8{ "audio/" ++ cid_a, "old-images/song01", "old-images/album01", "old-images/face01" }) |file|
@@ -531,23 +600,32 @@ test "a file is served exactly while a public track may use it" {
     try f.sweep();
     try std.testing.expect(!fake.open(sheets[0]));
     try std.testing.expect(fake.open(sheets[1]));
-    // between two maps, a track that isn't public leaves it, and a replaced cover isn't pointed at
     _ = try pool.exec("CREATE TABLE plyr_index.track_policies (record_uri text PRIMARY KEY, visibility text)", .{});
+    // it goes, and leaves the map, while a cover in it isn't served
+    _ = try pool.exec("UPDATE plyr_index.atlas_snapshots SET body = jsonb_set(body, '{sheet,urls}', '[\"https://images.plyr.fm/images/song01.jpeg\", \"https://images.plyr.fm/images/face01_thumb.webp\"]')", .{});
+    try f.sweep();
+    try std.testing.expect(!fake.open(sheets[1]));
+    try std.testing.expect(!try f.hasSheet());
+    _ = try pool.exec("UPDATE plyr_index.atlas_snapshots SET body = body #- '{sheet,urls,1}'", .{});
+    try f.sweep();
+    try std.testing.expect(fake.open(sheets[1]));
+    try std.testing.expect(try f.hasSheet());
+    // between two maps, a track that isn't public leaves it, and a replaced cover isn't pointed at
     try f.account("did:plc:zed", true);
     try f.publish("did:plc:zed", "1", "https://elsewhere.example/x.mp3", null);
     try f.publish("did:plc:zed", "2", "https://elsewhere.example/x.mp3", null);
     try f.publish("did:plc:zed", "3", "https://elsewhere.example/x.mp3", null);
     _ = try pool.exec("INSERT INTO plyr_index.track_policies VALUES ('at://did:plc:zed/c/3', 'private')", .{});
     _ = try pool.exec(
-        \\UPDATE plyr_index.atlas_snapshots SET body = body || '{"meta": {"nTracks": 4, "generatedAt": "now"}, "points": [
+        \\UPDATE plyr_index.atlas_snapshots SET body = body || '{"meta": {"nTracks": 4, "generatedAt": "now"}, "artists": [{"did": "did:plc:gone"}, {"did": "did:plc:zed"}], "points": [
         \\  {"id": "trk_zed.1", "thumb": "https://images.plyr.fm/images/song01.jpeg"},
         \\  {"id": "trk_zed.2", "thumb": "https://images.plyr.fm/images/replaced.jpeg"},
         \\  {"id": "trk_zed.3", "thumb": ""}, {"id": "trk_zed.gone", "thumb": ""}]}'
     , .{});
-    var map = (try pool.row("SELECT (body::jsonb -> 'points')::text || (body::jsonb -> 'meta' ->> 'nTracks') FROM (" ++
+    var map = (try pool.row("SELECT (body::jsonb -> 'points')::text || (body::jsonb -> 'meta' ->> 'nTracks') || (body::jsonb -> 'artists')::text FROM (" ++
         @import("../metrics/postgres_platform_stats_store.zig").atlas_query ++ ") AS m(body)", .{"c"})).?;
     try std.testing.expectEqualStrings(
-        \\[{"id": "trk_zed.1", "thumb": "https://images.plyr.fm/images/song01.jpeg"}, {"id": "trk_zed.2", "thumb": ""}]2
+        \\[{"id": "trk_zed.1", "thumb": "https://images.plyr.fm/images/song01.jpeg"}, {"id": "trk_zed.2", "thumb": ""}]2[{"did": "did:plc:zed"}]
     , try map.get([]const u8, 0));
     try map.deinit();
     _ = try pool.exec("DELETE FROM plyr_index.track_records WHERE owner_did = 'did:plc:zed'", .{});
@@ -731,14 +809,14 @@ test "a file is served exactly while a public track may use it" {
     try std.testing.expect(fake.serves("images/" ++ cover));
     try f.delete("did:b", "4");
     // and by someone's picture, which outlives all three
-    _ = try pool.exec("INSERT INTO plyr_index.actor_identities (did, handle, display_name, avatar_url, refreshed_at_us, next_refresh_us) VALUES ('did:c', 'c.example', 'c', 'https://pds.example/xrpc/com.atproto.sync.getBlob?did=did:c&cid=" ++ cover ++ "', 0, 0)", .{});
+    _ = try pool.exec("INSERT INTO plyr_index.actor_identities (did, handle, display_name, avatar_url, refreshed_at_us, next_refresh_us) VALUES ('did:a', 'a.example', 'a', 'https://pds.example/xrpc/com.atproto.sync.getBlob?did=did:c&cid=" ++ cover ++ "', 0, 0)", .{});
     try f.sweep();
     try std.testing.expect(fake.serves("images/" ++ cover));
     _ = try pool.exec("UPDATE plyr_index.actor_identities SET avatar_url = NULL", .{});
     try f.sweep();
     try std.testing.expect(!fake.serves("images/" ++ cover));
     // behind someone's page
-    _ = try pool.exec("INSERT INTO plyr_account.preferences VALUES ('did:c', '{\"backdrop\":{\"kind\":\"image\",\"image\":\"https://plyr-next-audio.x.workers.dev/images/" ++ cover ++ "?did=did:a\"}}')", .{});
+    _ = try pool.exec("INSERT INTO plyr_account.preferences VALUES ('did:a', '{\"backdrop\":{\"kind\":\"image\",\"image\":\"https://plyr-next-audio.x.workers.dev/images/" ++ cover ++ "?did=did:a\"}}')", .{});
     try f.sweep();
     try std.testing.expect(fake.serves("images/" ++ cover));
     _ = try pool.exec("DELETE FROM plyr_account.preferences", .{});
@@ -837,6 +915,62 @@ test "a file is served exactly while a public track may use it" {
     try std.testing.expect(!try deleted(pool, kept));
     _ = try f.expire(1);
     try std.testing.expect(try deleted(pool, kept));
+
+    // from here on, a file counts for the account it is known to be from
+    _ = try pool.exec("ALTER TABLE plyr_catalog.track_files ALTER COLUMN proven SET DEFAULT FALSE", .{});
+    _ = try pool.exec("ALTER TABLE plyr_catalog.cover_files ALTER COLUMN proven SET DEFAULT FALSE", .{});
+    const song = "b" ++ @as([58]u8, @splat('f'));
+    const art = "bafkrei" ++ @as([52]u8, @splat('g'));
+    try f.account("did:eve", true);
+    try f.publish("did:a", "own", null, song);
+    _ = try pool.exec("UPDATE plyr_index.track_records SET image_url = 'https://media.plyr.fm/images/" ++ art ++ "' WHERE record_uri = 'at://did:a/c/own'", .{});
+    try f.sweep();
+    try std.testing.expect(fake.open("audio/" ++ song) and fake.open("images/" ++ art));
+    // someone else names both, in a record, behind their page, and as their picture
+    try f.publish("did:eve", "1", null, song);
+    _ = try pool.exec("UPDATE plyr_index.track_records SET image_url = 'https://media.plyr.fm/images/" ++ art ++ "' WHERE record_uri = 'at://did:eve/c/1'", .{});
+    _ = try pool.exec("INSERT INTO plyr_account.preferences VALUES ('did:eve', '{\"backdrop\":{\"kind\":\"image\",\"image\":\"https://media.plyr.fm/images/" ++ art ++ "\"}}')", .{});
+    // it goes private: both close, and naming them again opens nothing
+    try f.delete("did:a", "own");
+    try f.sweep();
+    try std.testing.expect(!fake.open("audio/" ++ song) and !fake.open("images/" ++ art));
+    try f.publish("did:eve", "2", "https://media.plyr.fm/audio/" ++ song, null);
+    try f.sweep();
+    try std.testing.expect(!fake.open("audio/" ++ song));
+    // nor an upload under someone else's name, nor one of the first plyr.fm's nobody public has
+    try f.publish("did:eve", "3", "https://media.plyr.fm/" ++ media, null);
+    try f.publish("did:eve", "4", "https://audio.plyr.fm/audio/fedcba9876543210.mp3", null);
+    try f.sweep();
+    try std.testing.expect(!fake.open(media) and !fake.open("old/fedcba9876543210.mp3"));
+    {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();
+        // their server is asked about the two it can say something about, and says no
+        const claims = try f.store.unproven(arena.allocator(), 20);
+        try std.testing.expectEqual(@as(usize, 2), claims.len);
+        for (claims) |claim| {
+            try std.testing.expectEqualStrings("did:eve", claim.owner_did);
+            try f.store.answered(claim, false);
+        }
+        try std.testing.expectEqual(@as(usize, 0), (try f.store.unproven(arena.allocator(), 20)).len);
+        try f.sweep();
+        try std.testing.expect(!fake.open("audio/" ++ song));
+        // asked again later, it has the song: that is a copy of their own
+        _ = try pool.exec("UPDATE plyr_catalog.track_files SET asked_at = asked_at - interval '2 minutes', named_at = named_at - interval '2 minutes'", .{});
+        const again_claims = try f.store.unproven(arena.allocator(), 20);
+        try std.testing.expectEqual(@as(usize, 1), again_claims.len);
+        try f.store.answered(again_claims[0], true);
+    }
+    try f.sweep();
+    try std.testing.expect(fake.open("audio/" ++ song) and !fake.open("images/" ++ art));
+    // the same account's next record needn't be asked about, and an upload under its own name neither
+    try f.publish("did:eve", "5", null, song);
+    try f.publish("did:eve", "6", "https://media.plyr.fm/" ++ eves, null);
+    try f.sweep();
+    try std.testing.expect(fake.open(eves));
+    var waiting_still = (try pool.row("SELECT count(*) FROM plyr_catalog.track_files WHERE NOT proven AND record_uri IN ('at://did:eve/c/5', 'at://did:eve/c/6')", .{})).?;
+    try std.testing.expectEqual(@as(i64, 0), try waiting_still.get(i64, 0));
+    try waiting_still.deinit();
 }
 
 fn deleted(pool: *pg.Pool, file: []const u8) !bool {

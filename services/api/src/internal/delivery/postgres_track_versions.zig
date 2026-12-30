@@ -86,10 +86,12 @@ fn copied(allocator: std.mem.Allocator, value: ?[]const u8) !?[]const u8 {
     return if (value) |text| try allocator.dupe(u8, text) else null;
 }
 
-/// A version (alias `v`) whose track is public and whose file is still there.
+/// A version (alias `v`) whose track is public and whose file is still there and
+/// known to be this account's: a list gives out addresses that play what it names.
 const there =
     \\JOIN plyr_index.track_records AS t ON t.record_uri = v.record_uri
     \\  AND NOT t.deleted AND t.audio_space IS NULL AND t.support_gate_type IS NULL
+    \\JOIN plyr_catalog.track_files AS own ON own.record_uri = v.record_uri AND own.file_key = v.file_key AND own.proven
     \\WHERE (v.replaced_at IS NULL OR (v.size_bytes IS NOT NULL OR v.asked_at IS NULL)
     \\  AND NOT EXISTS (SELECT 1 FROM plyr_catalog.closed_files AS c WHERE c.file_key = v.file_key AND c.deleted_at IS NOT NULL))
 ;
@@ -198,6 +200,11 @@ test "each audio a public track had is listed once, for its artist" {
     try f.write(old, null, null);
     try f.write(null, cid_a, null);
     _ = try pool.exec(@embedFile("migration_0095_track_versions"), .{});
+    // 0092's, which this has no use for
+    _ = try pool.exec("CREATE TABLE plyr_catalog.cover_files (record_uri text, file_key text, owner_did text)", .{});
+    _ = try pool.exec("CREATE FUNCTION plyr_catalog.cover_key(url text) RETURNS text LANGUAGE sql AS 'SELECT url'", .{});
+    _ = try pool.exec(@embedFile("migration_0096_own_files"), .{});
+    _ = try pool.exec("ALTER TABLE plyr_catalog.track_files ALTER COLUMN proven SET DEFAULT TRUE", .{}); // all theirs until the end
     try std.testing.expectEqual(@as(usize, 2), (try f.versions.unasked(f.arena, 20)).len);
     try f.versions.learned("old/0123456789abcdef.mp3", .{ .size_bytes = 100, .media_type = "audio/mpeg", .stored_at_ms = 1000 });
     try f.versions.learned("audio/" ++ cid_a, .{ .size_bytes = 7, .media_type = "audio/other", .stored_at_ms = 2000 });
@@ -249,4 +256,17 @@ test "each audio a public track had is listed once, for its artist" {
     try f.write("https://elsewhere.example/x.mp3", null, null);
     const elsewhere = try f.list();
     for (elsewhere.versions) |version| try std.testing.expect(!version.current);
+
+    // someone else's upload, named in their own record: not listed, and it isn't counted
+    _ = try pool.exec("ALTER TABLE plyr_catalog.track_files ALTER COLUMN proven SET DEFAULT FALSE", .{});
+    const used = elsewhere.used_bytes;
+    const foreign = "media/" ++ @as([64]u8, @splat('2')) ++ "/01234567-89ab-cdef-0123-456789abcdef";
+    try f.write("https://media.plyr.fm/" ++ foreign, null, null);
+    try f.versions.learned(foreign, .{ .size_bytes = 5, .media_type = "audio/flac", .stored_at_ms = 4000 });
+    for ((try f.list()).versions) |version| try std.testing.expect(!std.mem.eql(u8, version.file, foreign));
+    try f.write("https://elsewhere.example/x.mp3", null, null);
+    try std.testing.expectEqual(elsewhere.versions.len, (try f.list()).versions.len);
+    try std.testing.expectEqual(used, (try f.list()).used_bytes);
+    _ = try pool.exec("UPDATE plyr_catalog.track_files SET proven = TRUE WHERE file_key = $1", .{@as([]const u8, foreign)});
+    try std.testing.expectEqual(used + 5, (try f.list()).used_bytes);
 }
