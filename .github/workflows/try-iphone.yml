@@ -3,7 +3,7 @@ name: try the iphone app
 on:
   push:
     branches: [try-iphone-77]
-    paths-ignore: ['large-text/**', '.github/workflows/large-text.yml']
+    paths-ignore: ['large-text/**', '.github/workflows/large-text.yml', 'store-shot/**', '.github/workflows/store-shot.yml']
 permissions:
   contents: read
 env:
