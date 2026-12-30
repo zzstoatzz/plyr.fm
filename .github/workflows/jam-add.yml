@@ -1,0 +1,62 @@
+name: adding songs to a jam on the iphone
+# temporary: builds the iPhone app for the simulator on a clean mac, uses it signed out, and photographs it
+on:
+  push:
+    branches: [try-iphone-77]
+    paths: ['jam-add/**', '.github/workflows/jam-add.yml']
+permissions:
+  contents: read
+env:
+  SHELL_COMMIT: 417fad7084874fe300307a33e197c3b78ac8cd19
+  APP: 40e88e9d06f77f1d5253018639a76df3be38c0ef
+  EXPO_PUBLIC_SITE_URL: https://plyr.fm
+  LANG: en_US.UTF-8
+  EXPO_NO_TELEMETRY: 1
+jobs:
+  try:
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [light, dark-large]
+    steps:
+      - uses: actions/checkout@v4
+      - name: get the app
+        run: |
+          git clone --filter=blob:none --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr"
+          cd "$RUNNER_TEMP/plyr"; git checkout -q "$SHELL_COMMIT"; git log --oneline -1
+          npm i -g bun; bun install --frozen-lockfile
+      - id: shell
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/shell
+          key: iphone-shell-${{ env.SHELL_COMMIT }}-team
+      - name: build it for the simulator
+        if: steps.shell.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/plyr/apps/ios"
+          node -e "const f='app.json',fs=require('fs'),j=JSON.parse(fs.readFileSync(f));j.expo.updates.enabled=false;fs.writeFileSync(f,JSON.stringify(j,null,2))"
+          npx expo prebuild --platform ios --no-install
+          (cd ios && pod install) | tail -5
+          cat ios/*/*.entitlements
+          W=$(ls -d ios/*.xcworkspace); S=$(basename "$W" .xcworkspace)
+          xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=65M396B5CL > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
+      - name: put this version's JavaScript in, with a made-up host
+        run: ./jam-add/js.sh "$APP" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
+      - name: build the tests
+        run: |
+          brew install -q xcodegen
+          (cd jam-add/uitests && xcodegen)
+          xcodebuild build-for-testing -quiet -project jam-add/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
+      - run: |
+          [ "${{ matrix.part }}" = light ] || export DARK=1 SIZE=accessibility-extra-extra-extra-large
+          ./jam-add/drive.sh ${{ matrix.part }} "$RUNNER_TEMP/new.app" test70Add test71Pages
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.part }}
+          path: shots
+          retention-days: 1
