@@ -1,0 +1,48 @@
+name: open the desktop app
+# temporary: opens the public plyr.fm 0.2.3 on a clean mac and photographs it. the branch goes away afterwards
+on:
+  push:
+    branches: [try-desktop-0.2.3]
+permissions:
+  contents: read
+jobs:
+  open:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: open it like a stranger
+        run: |
+          set -x
+          sw_vers; uname -m; mkdir shots
+          curl -fsSo plyr.dmg https://images.plyr.fm/desktop/0.2.3/plyr.fm.dmg
+          shasum -a 256 plyr.dmg
+          spctl -a -vv -t open --context context:primary-signature plyr.dmg
+          hdiutil attach -nobrowse plyr.dmg
+          ls /Volumes/*/
+          cp -R /Volumes/plyr.fm*/plyr.fm.app /Applications/
+          codesign --verify --deep --strict -v /Applications/plyr.fm.app
+          spctl -a -vv /Applications/plyr.fm.app
+          # no connection to plyr.fm at first
+          echo '127.0.0.1 plyr.fm' | sudo tee -a /etc/hosts; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
+          sudo log config --mode "level:info" || true
+          open /Applications/plyr.fm.app
+          sleep 15; screencapture -x shots/1-no-connection.png
+          sudo sed -i '' '/127.0.0.1 plyr.fm/d' /etc/hosts; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
+          sleep 25; screencapture -x shots/2-back-online.png
+          pgrep -lf plyr.fm.app
+          kill -TERM "$(pgrep -f plyr.fm.app/Contents/MacOS | head -1)"; sleep 3
+          open /Applications/plyr.fm.app
+          sleep 15; screencapture -x shots/3-opened-again.png
+          pgrep -lf plyr.fm.app/Contents/MacOS
+          lsof -nP -iTCP -sTCP:ESTABLISHED | grep -iE 'plyr|WebKit' | head -5 || true
+          ls ~/Library/Logs/DiagnosticReports | grep -i plyr && exit 1 || echo 'no crash reports'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.os }}
+          path: shots
+          retention-days: 1
