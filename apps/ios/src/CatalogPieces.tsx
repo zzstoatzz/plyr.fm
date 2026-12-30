@@ -51,7 +51,9 @@ export function useResource<T>(load: () => Promise<T>, delay = 0, keepDataOnRetr
         (error: unknown) => {
           // a link that was never one of ours (400) is as gone as a deleted page: asking again can't help
           const gone = error instanceof ApiError && (error.status === 404 || error.status === 400);
-          if (current) setResult({ error: gone && error.status === 400 ? readableError(404, undefined) : errorMessage(error), gone });
+          const failed = { error: gone && error.status === 400 ? readableError(404, undefined) : errorMessage(error), gone };
+          // a page read again on return stays up when that read fails, unless what it shows is gone
+          if (current) setResult(previous => keepDataOnRetry && !gone && previous.data !== undefined ? previous : failed);
         },
       );
     }, delay);
@@ -77,6 +79,8 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
   const done = useRef(false);
   const seen = useRef(new Set<string>());
   const depth = useRef(0);
+  // the end of the list came into view while it was being read again
+  const wanted = useRef(false);
   const fetchPage = useCallback(async (next?: string) => {
     if (busy.current) return;
     busy.current = true;
@@ -119,12 +123,13 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
       busy.current = false;
     };
   }, [reload]);
+  /** Reads every loaded page again behind what's drawn, for coming back to a list: nothing shows unless the answer differs, and a failure leaves the list as it was. */
   const revalidate = useCallback(async () => {
-    if (busy.current || depth.current === 0) return;
+    if (busy.current) return;
+    if (depth.current === 0) return fetchPage();
     busy.current = true;
     const request = generation.current;
-    setLoading(true);
-    setError(undefined);
+    wanted.current = false;
     try {
       const records: T[] = [];
       const cursors = new Set<string>();
@@ -142,15 +147,16 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
       done.current = !next;
       setData(records);
       setCursor(next);
-    } catch (failure) {
-      if (request === generation.current) setError(errorMessage(failure));
+      setError(undefined);
+    } catch {
+      // the next visit asks again
     } finally {
       if (request === generation.current) {
         busy.current = false;
-        setLoading(false);
+        if (wanted.current && !done.current) void fetchPage(continuation.current);
       }
     }
-  }, [load]);
+  }, [load, fetchPage]);
   const unblocks = useUnblocks();
   const seenUnblocks = useRef(unblocks);
   useEffect(() => {
@@ -182,7 +188,7 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>) {
       }
     }
   }, [load]);
-  const more = useCallback(() => { if (!done.current) void fetchPage(continuation.current); }, [fetchPage]);
+  const more = useCallback(() => { if (busy.current) wanted.current = true; else if (!done.current) void fetchPage(continuation.current); }, [fetchPage]);
   return { data: useUnblocked(data), cursor, error, loading, reload, revalidate, refresh, more };
 }
 
