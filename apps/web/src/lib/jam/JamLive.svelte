@@ -79,18 +79,11 @@
 		{#if jam.needs}
 			<div class="needs"><p>{JAM_NEEDS[jam.needs].words}</p><button class="hero-pill primary" type="button" onclick={() => meetNeed(jam, jam.needs!)}>{JAM_NEEDS[jam.needs].action}</button></div>
 		{/if}
-		{#if next}
-			<button class="next" type="button" aria-label="Up next: {next.metadata.title}. Open the queue" onclick={showQueue}>
-				<span class="thumb"><Artwork src={trackArtwork(next)} eager /></span>
-				<span class="words"><small>up next</small><span class="truncate">{next.metadata.title}</span></span>
-			</button>
-			{#if !jam.needs}<a class="hero-round" href={resolve('/search')} aria-label="add a track" title="add a track"><Icon name="add" size={20} /></a>{/if}
-		{:else if !jam.needs}
-			<a class="next" href={resolve('/search')}>
-				<span class="thumb plus"><Icon name="add" size={20} /></span>
-				<span class="words"><small>nothing up next</small><span class="truncate">add a track</span></span>
-			</a>
-		{/if}
+		<button class="next" type="button" aria-label={next ? `Up next: ${next.metadata.title}. Open the jam’s queue` : 'Nothing up next. Open the jam’s queue'} onclick={showQueue}>
+			{#if next}<span class="thumb"><Artwork src={trackArtwork(next)} eager /></span>{:else}<span class="thumb plus"><Icon name="add" size={20} /></span>{/if}
+			<span class="words"><small>{next ? 'up next' : 'nothing up next'}</small><span class="truncate">{next?.metadata.title ?? 'add songs'}</span></span>
+		</button>
+		<button class="hero-round" type="button" aria-label="the jam’s queue" title="the jam’s queue" onclick={showQueue}><Icon name="queue" size={20} /></button>
 		{#if hosting}<div class="acts">
 			{#if !crowd}<button class="hero-pill" type="button" onclick={() => sheet.show(true)}>invite</button>
 				<button class="hero-pill primary" type="button" disabled={!jam.state} onclick={() => shareLink('jam on plyr.fm', jamRoomPath(jam.host, jam.key), 'jam link copied')}>send the link</button>

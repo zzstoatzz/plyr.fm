@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { artistContext, holdsCurrent, playState, pressPlay, showsPause, stationContext, tracksContext, type PlayerNow } from '../src/play-context.ts';
+import { artistContext, holdsCurrent, playState, pressDoes, pressPlay, showsPause, stationContext, tracksContext, type PlayerNow } from '../src/play-context.ts';
 
 const ref = (rkey: string, cid: string | null = 'c1', did = 'did:plc:a') => ({ record: { uri: `at://${did}/fm.plyr.track/${rkey}`, cid }, artist: { did } });
 const now = (over: Partial<PlayerNow> = {}): PlayerNow => ({ current: ref('one'), playing: true, ...over });
@@ -40,4 +40,17 @@ test('a press toggles the context that holds the player and starts any other', (
   const actions = { toggle: () => calls.push('toggle'), start: () => calls.push('start') };
   for (const state of ['idle', 'paused', 'starting', 'playing'] as const) pressPlay(state, actions);
   assert.deepEqual(calls, ['start', 'toggle', 'toggle', 'toggle']);
+});
+
+test('in a jam a press adds, unless the song is on or already up next', () => {
+  const jam = now({ inJam: true, jamNext: new Set([ref('two').record.uri]) });
+  assert.equal(pressDoes(tracksContext([ref('one')]), jam), 'pause');
+  assert.equal(pressDoes(tracksContext([ref('one')]), { ...jam, playing: false }), 'play');
+  assert.equal(pressDoes(tracksContext([ref('two')]), jam), 'added');
+  assert.equal(pressDoes(tracksContext([ref('two'), ref('three')]), jam), 'add');
+  assert.equal(pressDoes(tracksContext([ref('three')]), jam), 'add');
+  assert.equal(pressDoes(artistContext('did:plc:b', [ref('two')]), jam), 'added');
+  assert.equal(pressDoes(artistContext('did:plc:b'), jam), 'add');
+  assert.equal(pressDoes(stationContext('fresh'), jam), 'play');
+  assert.equal(pressDoes(tracksContext([ref('three')]), now()), 'play');
 });

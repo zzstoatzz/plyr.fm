@@ -114,9 +114,11 @@ test('an added song carries its record, and one already in the jam keeps who add
   const { jam, state, sent } = room(guest);
   try {
     await settled(); state({ revision: 3 }); await settled();
-    // the second `a` is a new one, so it is the guest's
-    jam.replaceQueue([track('b'), track('a'), track('a')], 0);
-    assert.deepEqual(sent.at(-1).queue.map((item: { key?: string }) => item.key), [`${guest}/rkey1`, `${host}/first`, `${guest}/rkey2`]);
+    // the `a` that's on is the host's; adding it again is a new one, so it is the guest's
+    assert.deepEqual(jam.add([track('b'), track('a'), track('b')]), { outcome: 'added', count: 2 });
+    const last = sent.at(-1);
+    assert.deepEqual(last.queue.map((item: { key?: string }) => item.key), [`${host}/first`, `${guest}/rkey1`, `${guest}/rkey2`]);
+    assert.deepEqual([last.index, last.playing], [0, undefined]);
   } finally { jam.close(); }
 });
 
@@ -126,7 +128,7 @@ test('without the permission, or in a jam newer than the app, you listen but add
     try {
       await settled(); state({ recordsVersion }); await settled();
       assert.equal(now()?.needs, needs);
-      for (const add of [() => jam.enqueue([track('b')]), () => jam.playNext([track('b')]), () => jam.replaceQueue([track('b')], 0)]) {
+      for (const add of [() => jam.add([track('b')]), () => jam.playNext([track('b')])]) {
         add();
         assert.equal(now()?.error, JAM_NEEDS[needs].words);
       }
@@ -141,7 +143,7 @@ test('a jam from before records takes songs as it always did', async () => {
   const { jam, state, sent, writes, now } = room(guest);
   try {
     await settled(); state({ recordsVersion: undefined, queue: [song('a')] }); await settled();
-    jam.enqueue([track('b')]);
+    jam.add([track('b')]);
     assert.deepEqual(edits(sent).at(-1).queue.map((item: { id: string; key?: string }) => [item.id, item.key]), [['a', undefined], ['b', undefined]]);
     assert.deepEqual([now()?.needs, writes], [undefined, []]);
   } finally { jam.close(); }

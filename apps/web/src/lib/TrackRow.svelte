@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { Track } from '@plyr/next-core/api';
 	import { trackArtwork } from '@plyr/next-core/artwork';
-	import { showsPause, tracksContext } from '@plyr/next-core/play-context';
+	import { pressLabel, showsPause, tracksContext } from '@plyr/next-core/play-context';
 	import { resolve } from '$app/paths';
 	import { prefs } from './prefs.svelte';
 	import { player } from './player.svelte';
-	import { contextState, pressContext } from './play-control.svelte';
+	import { contextPress, contextState, pressContext } from './play-control.svelte';
 	import { artistName, clock, trackHref } from './tracks';
 	import Artwork from './ui/Artwork.svelte';
 	import Icon from './ui/Icon.svelte';
@@ -31,6 +31,8 @@
 	const playState = $derived(contextState(context));
 	const currentTrack = $derived(playState !== 'idle');
 	const playing = $derived(showsPause(playState));
+	const does = $derived(contextPress(context));
+	const adds = $derived(does === 'add' || does === 'added');
 	const title = $derived(track.metadata.title || 'untitled');
 	let actions: ReturnType<typeof TrackActions> | undefined = $state();
 	function toggle() {
@@ -40,10 +42,10 @@
 
 {#if !blocks.has(track.artist.did)}
 <div class="track" class:numbered={number !== undefined} class:current={currentTrack} data-testid={testid} data-track-id={track.id} use:warmOnSight={track} use:restOffScreen use:pressMenu={(x, y) => actions?.openAt(x, y)}>
-	<button class="playback" type="button" data-testid="track-play-control" aria-label={`${playing ? 'Pause' : 'Play'} ${title}`} onclick={toggle}>
+	<button class="playback" type="button" data-testid="track-play-control" aria-label={pressLabel(does, title)} onclick={toggle}>
 		<span class="cover">
 			{#if number === undefined}<Artwork src={trackArtwork(track)} />{:else}<span class="number">{number}</span>{/if}
-			<span class="play" class:playing>{#if playing}<PlayingWave />{:else}<Icon name="play" size={20} />{/if}</span>
+			<span class="play" class:playing class:adds class:added={does === 'added'}>{#if playing}<PlayingWave />{:else}<Icon name={adds ? does === 'added' ? 'done' : 'add' : 'play'} size={20} />{/if}</span>
 		</span>
 	</button>
 	<div class="name">
@@ -52,7 +54,8 @@
 		<RowPlaybackProblem held={currentTrack} />
 	</div>
 	<div class="row-actions">
-	<button class="icon-button add" type="button" aria-label={`Add ${title} to queue`} disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="add_to_queue" size={20} /></button>
+	{#if adds}<span class="to-jam" class:added={does === 'added'}><Icon name={does === 'added' ? 'done' : 'add'} size={20} /></span>
+	{:else}<button class="icon-button add" type="button" aria-label={`Add ${title} to queue`} disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="add_to_queue" size={20} /></button>{/if}
 	<TrackActions bind:this={actions} {track} />
 	</div>
 	<div class="metrics"><span aria-label={`${track.metrics.play_count} ${track.metrics.play_count === 1 ? 'play' : 'plays'}`}><Icon name="play" size={10} />{compactCount(track.metrics.play_count)}</span><span class="like"><LikeButton {track} named size={12} /><Likers {track} /></span><time datetime={track.metadata.created_at}>{postedAt(track.metadata.created_at)}</time></div>
@@ -93,8 +96,11 @@
 	.row-actions { grid-area: actions; position: relative; z-index: 2; display: flex; justify-content: flex-end; align-items: center; }
 	.track:hover, .track:focus-within { background: var(--hover); }
 	.duration { grid-area: duration; text-align: end; font-variant-numeric: tabular-nums; }
+	/* in a jam the whole row adds: this says so, and the press goes through to the row */
+	.to-jam { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; pointer-events: none; }
+	.to-jam.added { color: var(--accent); }
 	.add { position: relative; z-index: 2; color: var(--muted); }
-	@media (hover: hover) { .track:not(:hover, :focus-within) .row-actions { opacity: 0; } }
+	@media (hover: hover) { .track:not(:hover, :focus-within) .row-actions > :global(:not(.to-jam)) { opacity: 0; } }
 	/* where a list opts in (.one-line-rows) and has the room itself: one line, the stats in columns beside the length */
 	:global(.one-line-rows) { container: rows / inline-size; }
 	@container rows (min-width: 38rem) {

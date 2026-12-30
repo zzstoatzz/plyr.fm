@@ -6,6 +6,12 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import type { SearchHit } from '@plyr/next-core/api';
+	import { pressLabel, tracksContext } from '@plyr/next-core/play-context';
+	import { sayFailure } from '@plyr/next-core/plain-error';
+	import { api } from '$lib/api';
+	import { contextPress } from '$lib/play-control.svelte';
+	import { player } from '$lib/player.svelte';
+	import { toast } from '$lib/toast.svelte';
 	import { kept, reads, searchKey } from '$lib/session-reads';
 	import { trackHref } from '$lib/tracks';
 	import Icon from '$lib/ui/Icon.svelte';
@@ -101,6 +107,16 @@
 		return () => { clearTimeout(timer); request.abort(); };
 	});
 
+	let adding = $state<string>();
+	/** In a jam a song goes straight from the results to everyone's queue. */
+	async function addToJam(hit: SearchHit) {
+		if (adding) return;
+		adding = hit.id;
+		try { player.play(await api.track(hit.id)); }
+		catch (failure) { toast.error(sayFailure(failure, 'couldn’t add this. try again.')); }
+		finally { adding = undefined; }
+	}
+
 	function resultPath(result: SearchHit) {
 		const { id } = result;
 		switch (result.type) {
@@ -154,8 +170,12 @@
 							<strong>{result.title}</strong>
 							<span class="subtle">{result.type === 'artist' ? '@' + result.owner.handle : result.owner.display_name || result.owner.handle}</span>
 						</span>
-						<span class="result-type">{result.type}</span>
+						{#if result.type !== 'track' || !player.jam}<span class="result-type">{result.type}</span>{/if}
 					</a>
+					{#if result.type === 'track' && player.jam}
+						{@const does = contextPress(tracksContext([result]))}
+						{#if does === 'add' || does === 'added'}<button class="icon-button to-jam" class:added={does === 'added'} type="button" disabled={adding === result.id} aria-label={pressLabel(does, result.title)} onclick={() => void addToJam(result)}><Icon name={does === 'added' ? 'done' : 'add'} size={20} /></button>{/if}
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -251,8 +271,10 @@
 	.erase:hover { background: var(--hover); color: var(--text); }
 	.announcer { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 	ul { list-style: none; margin: 0; padding: 0; }
-	li { border-bottom: 1px solid var(--line); }
-	li a { display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; padding: 0.5rem 0.25rem; border-radius: 0.65rem; }
+	li { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+	.to-jam { flex: none; }
+	.to-jam.added { color: var(--accent); }
+	li a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; padding: 0.5rem 0.25rem; border-radius: 0.65rem; }
 	li a:hover { background: var(--hover); text-decoration: none; }
 	.result-name { flex: 1; display: grid; min-width: 0; gap: 0.12rem; overflow-wrap: anywhere; }
 	.result-name strong { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
