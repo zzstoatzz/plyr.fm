@@ -20,9 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: light, size: '', tests: test01Queue }
-          - { name: largest, size: accessibility-extra-extra-extra-large, tests: test04Tall, trace: 1 }
-          - { name: largest-plain, size: accessibility-extra-extra-extra-large, tests: test04Tall }
+          - { name: largest, size: accessibility-extra-extra-extra-large, tests: test06Under, trace: 1 }
+          - { name: largest-plain, size: accessibility-extra-extra-extra-large, tests: test06Under }
     steps:
       - uses: actions/checkout@v4
       - name: get the app

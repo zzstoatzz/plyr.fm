@@ -215,6 +215,17 @@ final class TryTests: XCTestCase {
     check(!menuUp && !tab("home").frame.isEmpty && app.buttons["Back"].firstMatch.exists, "resting at the end brings up go to artist, and letting go opens the artist")
   }
 
+  // the thumb is already where the menu opens, so it only moves a little
+  func test06Under() {
+    launch(); app.swipeUp(velocity: .slow); sleep(1)
+    let at = CGPoint(x: 271, y: 354)
+    let next = look(at, "play next", "under")
+    for (n, by) in [(1, CGFloat(-30)), (2, -30), (3, -60), (4, -16), (5, -30), (6, -100)] {
+      slide(at, CGPoint(x: at.x + by, y: next.midY)); sleep(1); shot("under-\(n)"); told("under \(n)")
+      check(!menuUp, "\(n): \(by) from under the menu"); closeMenu()
+    }
+  }
+
   // for the film: once from a row in the middle of the list
   func test05Clip() {
     launch(); play(); app.swipeUp(velocity: .slow); sleep(1)
