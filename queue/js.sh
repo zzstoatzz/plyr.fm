@@ -14,7 +14,9 @@ if (process.env.JAM) {
   // a made-up jam, with two official accounts in it
   const crew = "['did:plc:vs3hnzq2daqbszxlysywzy54', 'did:plc:z72i7hdynmk6r22z27h6tvur']";
   edit('apps/ios/src/playback.tsx', process.env.JAM === 'here' ? [
-    ['jam: accountVisible ? jam.jam : undefined,', `jam: { host: ${crew}[0], key: 'pretend', canSeek: true, phase: 'connected', here: { people: ${crew}, count: 2, away: [] }, state: { epoch: 'a', revision: 1, index: 0, occurrence: 0, playing: true, positionMs: 0, updatedAtMs: 0, queue: queue.map((_: unknown, at: number) => ({ key: \`\${${crew}[at % 2]}/\${at}\` })) } } as any,`],
+    ['  const value: PlaybackSource = {', `  const pretend = useMemo(() => ({ host: ${crew}[0], key: 'pretend', canSeek: true, phase: 'connected', here: { people: ${crew}, count: 2, away: [] }, state: { epoch: 'a', revision: 1, index: 0, occurrence: 0, playing: true, positionMs: 0, updatedAtMs: 0, queue: queue.map((_: unknown, at: number) => ({ key: \`\${${crew}[at % 2]}/\${at}\` })) } }) as any, [queue]);
+  const value: PlaybackSource = {`],
+    ['jam: accountVisible ? jam.jam : undefined,', 'jam: pretend,'],
     ['chunks: ownQueue ? undefined : chunks', 'chunks: undefined'],
   ] : [['jamElsewhere: accountVisible ? jamElsewhere : undefined,', `jamElsewhere: { host: ${crew}[0], key: 'pretend', people: ${crew}, count: 2, away: [] } as any,`]]);
 }

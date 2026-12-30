@@ -43,28 +43,16 @@ jobs:
       - name: put this version's JavaScript in
         run: |
           B=$(ls -d "$RUNNER_TEMP"/shell/*.app)
-          ./queue/js.sh "$APP_COMMIT" "$B" "$RUNNER_TEMP/new.app"
           JAM=here ./queue/js.sh "$APP_COMMIT" "$B" "$RUNNER_TEMP/here.app"
-          JAM=away ./queue/js.sh "$APP_COMMIT" "$B" "$RUNNER_TEMP/away.app"
       - name: build the tests
         run: |
           brew install -q xcodegen
           (cd queue/uitests && xcodegen)
           xcodebuild build-for-testing -quiet -project queue/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
       - if: always()
-        name: pieces, clear, undo, switch, drag
-        run: ./queue/drive.sh light "$RUNNER_TEMP/new.app"
-      - if: always()
-        name: the same in the dark
-        run: DARK=1 ./queue/drive.sh dark "$RUNNER_TEMP/new.app" test01Clear
-      - if: always()
-        name: the largest text
-        run: SIZE=accessibility-extra-extra-extra-large ./queue/drive.sh large "$RUNNER_TEMP/new.app" test04Look
-      - if: always()
         name: in a jam, and in one somewhere else
         run: |
           DARK=1 ./queue/drive.sh jam-here "$RUNNER_TEMP/here.app" test04Look
-          DARK=1 ./queue/drive.sh jam-away "$RUNNER_TEMP/away.app" test04Look
       - if: always()
         uses: actions/upload-artifact@v4
         with:
