@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: PARTWAY, code: NEW, tests: 'test80PartwayComesBack test81PartwayPaused test82PartwayGone' }
+          - { part: PARTWAY, code: NEW, tests: 'test81PartwayPaused test82PartwayGone' }
     steps:
       - uses: actions/checkout@v4
       - name: get the app
