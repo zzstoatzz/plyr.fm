@@ -13,7 +13,7 @@ import { useAppearance } from '../appearance';
 import { signInCancelled, useAuth } from '../auth';
 import { Cover, artistName } from '../CatalogPieces';
 import { HeroBackdrop, Pill, Round } from '../HeroPieces';
-import { LinkSimple, Play, Plus, UpNext, UsersPlus } from '../icons';
+import { Play, Plus, ShareNetwork, UpNext, UsersPlus } from '../icons';
 import { usePlayback } from '../playback';
 import { shareLink } from '../ShareLink';
 import { Text } from '../Text';
@@ -89,11 +89,11 @@ export function JamLive({ jam, path }: { jam: ActiveJam; path: string }) {
         </View>}
         {hosting && !crowd && <View style={[styles.row, theme.large && { flexWrap: 'wrap' }]}>
           <Pill icon={<UsersPlus size={19} color={theme.text} />} label="invite" accessibilityLabel="invite someone" onPress={() => setInviting(true)} />
-          <Pill primary icon={<LinkSimple size={18} color={theme.onAccent} />} label="send the link" accessibilityLabel="send the link" onPress={() => { if (jam.state) void shareLink(path); }} />
+          <Pill primary icon={<ShareNetwork size={18} color={theme.onAccent} />} label="send the link" accessibilityLabel="send the link" onPress={() => { if (jam.state) void shareLink(path); }} />
         </View>}
       </ScrollView>
     </SafeAreaView>
-    {inviting && <JamSheet invite close={() => setInviting(false)} returnTo={path} navigate={router.push} />}
+    {inviting && <JamSheet close={() => setInviting(false)} returnTo={path} navigate={router.push} />}
   </View>;
 }
 
