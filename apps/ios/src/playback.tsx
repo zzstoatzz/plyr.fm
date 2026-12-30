@@ -121,7 +121,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   }, auth.did);
 
   // a song whose audio broke off partway, and where
-  const pickUp = useRef(new PickUp()).current, broken = useRef<{ seconds: number } | null>(null);
+  const pickUp = useRef(new PickUp()).current, broken = useRef<{ seconds: number; request: number } | null>(null);
 
   // a jam left or waved off here, not offered again until the app restarts
   const [pastJam, setPastJam] = useState('');
@@ -408,7 +408,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
 
   /** The connection dropped partway through a song: once the audio can be had again, it goes on from where it broke off. */
   async function goOnWith(tracks: Track[], at: number, failed: number, message: string) {
-    const track = tracks[at], place = { seconds: player.currentTime };
+    const track = tracks[at], place = { seconds: player.currentTime, request: failed };
     let request = failed;
     const here = () => request === sequence.current && !jam.active() && !privateMode.current;
     const show = () => { if (!here()) return; watchdog.moving(); setReady(false); setResolving(true); setPendingSeek({ source: request, seconds: place.seconds }); };
@@ -424,7 +424,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       waiting: () => { placed(); show(); },
       load: async last => {
         const loading = load(tracks, at, false, true, !last);
-        request = sequence.current; // `load` takes its number before it waits for anything
+        request = place.request = sequence.current; // `load` takes its number before it waits for anything
         show();
         const loaded = await loading;
         if (request !== sequence.current) return 'superseded';
@@ -615,7 +615,9 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     if (!privateMode.current && personal.command({ action: playing ? 'play' : 'pause' })) return;
     if (loading || !current) return;
     if (!privateMode.current && playing && !ready && personal.resume()) return;
-    if (playing && (!ready || status.error || error)) void load(queue, index);
+    // paused or given up on while its connection was gone: from the place it broke off
+    if (playing && !ready && broken.current?.request === sequence.current) { wantsAudio.current = true; void reload(queue, index, sequence.current, broken.current.seconds); }
+    else if (playing && (!ready || status.error || error)) void load(queue, index);
     else if (playing && !player.playing) startAudio();
   }
 
