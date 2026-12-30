@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 417fad7084874fe300307a33e197c3b78ac8cd19
-  APP_COMMIT: 417fad7084874fe300307a33e197c3b78ac8cd19
+  APP_COMMIT: 8d9ad4f248ae145b3c7d5f2a42f87efeef422bc7
   STAGE: 55087741e31611bd1ad694650b0a8ba5d516eb5f
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
@@ -68,7 +68,7 @@ jobs:
       - if: matrix.part == 'links'
         run: |
           N="$RUNNER_TEMP/new.app"
-          ./b78/drive.sh links "$N" test34RealLink
+          IOS=18 DARK=1 DEVICE="iPhone 16 Pro" ./b78/drive.sh older-dark "$N" test01Hint test40Artist
       - if: matrix.part == 'large'
         run: |
           N="$RUNNER_TEMP/new.app"
