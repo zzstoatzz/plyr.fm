@@ -8,7 +8,8 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
-  APP_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
+  APP_COMMIT: 39c7958907931e883b75bea2e87106dbeb46a0d0
+  STAGE: 569bdb3ca3f5c18430f9720411d14776a052292f
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -42,14 +43,28 @@ jobs:
           mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
       - name: put this version's JavaScript in
         run: ./b78/js.sh "$APP_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
+      - name: and the made-up jam's
+        run: ./b78/js.sh "$STAGE" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/stage.app"
       - name: build the tests
         run: |
           brew install -q xcodegen
           (cd b78/uitests && xcodegen)
           xcodebuild build-for-testing -quiet -project b78/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
       - if: always()
-        name: links and the freeze
-        run: ./b78/drive.sh links "$RUNNER_TEMP/new.app" test30Link test31LinkOverMenu test32LinkOverShare test33LinkCold test02Freeze test03FreezeFromMenu
+        name: the app, light
+        run: ./b78/drive.sh light "$RUNNER_TEMP/new.app" test01Hint test04NextWhileOpen test05Tuck test07Slide test08SleepTimerAndLikers test34RealLink
+      - if: always()
+        name: the app, largest text
+        run: SIZE=accessibility-extra-extra-extra-large ./b78/drive.sh largest "$RUNNER_TEMP/new.app" test01Hint test04NextWhileOpen test08SleepTimerAndLikers test09QueueEmptied
+      - if: always()
+        name: the jam, light
+        run: ./b78/drive.sh jam "$RUNNER_TEMP/stage.app" test20Jam test21Elsewhere
+      - if: always()
+        name: the jam, dark
+        run: DARK=1 ./b78/drive.sh jam-dark "$RUNNER_TEMP/stage.app" test20Jam
+      - if: always()
+        name: the jam, largest text
+        run: SIZE=accessibility-extra-extra-extra-large ./b78/drive.sh jam-largest "$RUNNER_TEMP/stage.app" test20Jam test21Elsewhere
       - if: always()
         uses: actions/upload-artifact@v4
         with:

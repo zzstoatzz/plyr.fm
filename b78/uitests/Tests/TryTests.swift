@@ -225,6 +225,15 @@ final class TryTests: XCTestCase {
     tabsAnswer("after a link over the share sheet")
   }
 
+  // a real link, the way Messages opens one: only works once Apple's copy of the link file has reached this simulator
+  func test34RealLink() {
+    launch(); app.terminate()
+    XCUIDevice.shared.system.open(URL(string: "https://plyr.fm/track/1667")!)
+    sleep(8); shot("real-link")
+    check(app.state == .runningForeground, "a plyr.fm link opens the app, not Safari")
+    say("in front: app \(app.state.rawValue)")
+  }
+
   func test33LinkCold() { app.terminate(); link("link-cold"); launchedTabs() }
   func launchedTabs() { sleep(4); shot("cold-page"); tabsAnswer("after a link opened the app") }
 
