@@ -187,6 +187,26 @@ try {
   if (await unlock.isVisible()) await unlock.click();
   await playing(guestPage);
 
+  // "it plays" is true of sound that cuts out twice a second too, so listen for a minute
+  step('listening to the guest for a minute');
+  const heard = await guestPage.evaluate(async () => {
+    const audio = window.testAudio.find(item => !item.paused);
+    let jumps = 0, moved = 0, last = audio.currentTime;
+    audio.addEventListener('seeking', () => { jumps++; });
+    const started = performance.now();
+    while (performance.now() - started < 60_000) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const step = audio.currentTime - last;
+      last = audio.currentTime;
+      if (step > 0 && step < 0.5) moved += step;
+    }
+    return { jumps, moved: Math.round(moved), at: audio.currentTime };
+  });
+  const hostAt = await hostPage.evaluate(() => window.testAudio.find(item => !item.paused).currentTime);
+  console.log(`the guest heard ${heard.moved} of 60 seconds with ${heard.jumps} jumps, ${(hostAt - heard.at).toFixed(2)} s from the host`);
+  assert.ok(heard.jumps <= 4 && heard.moved >= 50, `the guest's sound keeps cutting out: ${heard.jumps} jumps, ${heard.moved} of 60 seconds heard`);
+  assert.ok(Math.abs(hostAt - heard.at) < 1.5, 'the guest is out of step with the host');
+
   step('verifying the guest queue matches the host queue');
   await guestPage.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'library', exact: true }).click();
   await guestPage.getByRole('link', { name: 'open queue', exact: true }).click();

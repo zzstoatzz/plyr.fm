@@ -4,6 +4,7 @@ import { notThere } from './moved-track.ts';
 import { unavailable } from './personal-queue.ts';
 import { JAM_NEEDS, JAM_RECORDS_VERSION, NEW_JAMS_RECORD, type JamNeed, type JamRecords } from './jam-records.ts';
 import type { InitialJam } from './jam-space.ts';
+import { createJamFollower } from './jam-follow.ts';
 import { JamConnection, jamPosition, type JamConnectionOptions, type JamIntent, type JamLook, type JamPeople, type JamPhase, type JamQueueEdit, type JamState, type JamTrack } from './jam-connection.ts';
 
 export interface JamPlaybackTarget {
@@ -83,8 +84,8 @@ export function createJamPlayback(options: JamPlaybackOptions) {
   let generation = 0;
   const cache = new Map<string, Track>();
   let occurrence = '';
-  let corrections = 0;
-  let progressSample: { key: string; position: number; at: number } | undefined;
+  const follower = createJamFollower();
+  let catchUp = false;
   let optimisticPlaying: boolean | undefined;
   let synchronizing = false;
   let synchronization = 0;
@@ -138,11 +139,12 @@ export function createJamPlayback(options: JamPlaybackOptions) {
 
   function synchronize(state: JamState, force: boolean, connection: JamConnection) {
     const key = `${state.epoch}/${state.occurrence}`;
-    if (force) corrections = 0;
     if (syncingKey !== key) {
       generation++;
       synchronization++;
       synchronizing = false;
+      catchUp = false;
+      follower.unsettle();
       syncingKey = key;
     }
     pendingSync = { state, force, connection, version: ++stateVersion };
@@ -186,8 +188,15 @@ export function createJamPlayback(options: JamPlaybackOptions) {
             pendingSync = undefined;
           }
           const state = connection.state!;
-          const position = (active?.pendingSeekMs ?? jamPosition(state, connection.clock.serverNow())) / 1000;
-          if (changed || Math.abs(target().position() - position) > (work.force && !adopted ? 0.08 : 0.35)) await target().seek(position);
+          const asked = active?.pendingSeekMs;
+          const position = (asked ?? jamPosition(state, connection.clock.serverNow())) / 1000 + (asked === undefined && state.playing ? follower.lead() : 0);
+          const off = Math.abs(target().position() - position);
+          // while it plays, only the follower says when it's off: a sound that has just jumped can't tell yet
+          if (changed || catchUp || (work.force && !adopted ? off > 0.08 : !target().playing() && off > 0.35)) {
+            catchUp = false;
+            follower.jumped();
+            await target().seek(position);
+          }
           if (request !== generation || connection !== session || !sameOccurrence()) continue;
           // The seek preview stays up until the local audio has landed on the room's echo of it, not just until
           // the echo arrives: dropping it earlier shows the old position (and the old chapter) for a moment.
@@ -230,7 +239,8 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     active = undefined;
     occurrence = '';
     optimisticPlaying = undefined;
-    progressSample = undefined;
+    catchUp = false;
+    follower.unsettle();
     connection?.close();
   }
 
@@ -263,7 +273,6 @@ export function createJamPlayback(options: JamPlaybackOptions) {
       admit: () => input.admit(named), socket: options.socket,
       onState: (state, force) => {
         const before = active?.state;
-        if (before?.playing !== state.playing) corrections = 0;
         if (before?.epoch !== state.epoch || before.occurrence !== state.occurrence || optimisticPlaying === state.playing) optimisticPlaying = undefined;
         const changed = before?.epoch !== state.epoch || before.occurrence !== state.occurrence;
         update({ state, needs: needs(state), error: undefined, ...(changed ? { pendingSeekMs: undefined } : {}) });
@@ -414,17 +423,13 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     const connection = session;
     const state = connection?.state;
     if (!connection || !state) return;
-    const key = `${state.epoch}/${state.occurrence}`;
-    const now = performance.now();
-    const position = media.position();
-    const previous = progressSample;
-    progressSample = { key, position, at: now };
-    if (!state.playing || !media.ready || media.buffering || !media.playing() || active?.pendingSeekMs !== undefined || optimisticPlaying === false) return;
-    if (!previous || previous.key !== key || position - previous.position < 0.02 || now - previous.at < 20) return;
-    const drift = Math.abs(position - jamPosition(state, connection.clock.serverNow()) / 1000);
-    if (drift <= 0.35) { corrections = 0; return; }
-    if (corrections >= 2) { update({ error: 'playback is behind. rejoin this jam to catch up.' }); return; }
-    corrections++;
+    if (!state.playing || !media.ready || media.buffering || !media.playing() || active?.pendingSeekMs !== undefined || optimisticPlaying === false
+      || occurrence !== `${state.epoch}/${state.occurrence}`) { follower.unsettle(); return; }
+    const room = jamPosition(state, connection.clock.serverNow()) / 1000;
+    // the host is about to move on: nothing left to catch up with
+    if (room > (state.queue[state.index]?.durationMs ?? 0) / 1000 - 1) return;
+    if (!follower.judge(media.position(), room, performance.now())) return;
+    catchUp = true;
     synchronize(state, false, connection);
   }
 
