@@ -408,9 +408,11 @@ fn commandJson(a: std.mem.Allocator, command: model.Command) ![]const u8 {
         }
     };
     if (!legacy) {
-        if (command.moveOutput != null or command.target != null) return std.json.Stringify.valueAlloc(a, command, .{});
-        // the fields commands had before moveOutput and target, so a resend across a deploy still dedupes
-        return std.json.Stringify.valueAlloc(a, .{ .id = command.id, .epoch = command.epoch, .expectedRevision = command.expectedRevision, .occurrence = command.occurrence, .action = command.action, .playing = command.playing, .positionMs = command.positionMs, .queue = command.queue, .index = command.index, .entry = command.entry, .entryKey = command.entryKey, .beforeKey = command.beforeKey, .label = command.label, .repeat = command.repeat, .keepPlaying = command.keepPlaying, .cursor = command.cursor, .expectedOutput = command.expectedOutput }, .{});
+        // each command keeps the fields it had when it was new, so a resend across a deploy still dedupes
+        const later: []const []const u8 = &.{ "entryKeys", "from", "tail" };
+        if (command.entryKeys != null or command.from != null or command.tail != null) return commandWithout(a, command, &.{});
+        if (command.moveOutput != null or command.target != null) return commandWithout(a, command, later);
+        return commandWithout(a, command, later ++ .{ "moveOutput", "target", "listen" });
     }
     const queue: ?[]LegacyTrack = if (command.queue) |entries| blk: {
         const converted = try a.alloc(LegacyTrack, entries.len);
@@ -418,6 +420,21 @@ fn commandJson(a: std.mem.Allocator, command: model.Command) ![]const u8 {
         break :blk converted;
     } else null;
     return std.json.Stringify.valueAlloc(a, .{ .id = command.id, .epoch = command.epoch, .expectedRevision = command.expectedRevision, .occurrence = command.occurrence, .action = command.action, .playing = command.playing, .positionMs = command.positionMs, .queue = queue, .index = command.index }, .{});
+}
+
+fn commandWithout(a: std.mem.Allocator, command: model.Command, comptime left_out: []const []const u8) ![]const u8 {
+    var out: std.Io.Writer.Allocating = .init(a);
+    var json: std.json.Stringify = .{ .writer = &out.writer };
+    try json.beginObject();
+    inline for (comptime @typeInfo(model.Command).@"struct".field_names) |name| {
+        if (comptime for (left_out) |other| {
+            if (std.mem.eql(u8, name, other)) break true;
+        } else false) continue;
+        try json.objectField(name);
+        try json.write(@field(command, name));
+    }
+    try json.endObject();
+    return out.written();
 }
 
 test "keyed command fingerprints survive the upgrade that added moveOutput and target" {
@@ -428,6 +445,22 @@ test "keyed command fingerprints survive the upgrade that added moveOutput and t
         "{\"id\":\"keyed\",\"epoch\":\"epoch\",\"expectedRevision\":0,\"occurrence\":1,\"action\":\"removeEntry\",\"playing\":null,\"positionMs\":null,\"queue\":null,\"index\":null,\"entry\":null,\"entryKey\":\"pick\",\"beforeKey\":null,\"label\":null,\"repeat\":null,\"keepPlaying\":null,\"cursor\":null,\"expectedOutput\":null}",
         try commandJson(arena.allocator(), command),
     );
+    var remote = command;
+    remote.moveOutput = false;
+    try std.testing.expectEqualStrings(
+        "{\"id\":\"keyed\",\"epoch\":\"epoch\",\"expectedRevision\":0,\"occurrence\":1,\"action\":\"removeEntry\",\"playing\":null,\"positionMs\":null,\"queue\":null,\"index\":null,\"entry\":null,\"entryKey\":\"pick\",\"beforeKey\":null,\"label\":null,\"repeat\":null,\"keepPlaying\":null,\"cursor\":null,\"expectedOutput\":null,\"moveOutput\":false,\"target\":null,\"listen\":null}",
+        try commandJson(arena.allocator(), remote),
+    );
+}
+
+test "a clear and its undo are told apart from another with the same id" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var one: model.Command = .{ .id = "clear", .epoch = "epoch", .expectedRevision = 0, .occurrence = 1, .action = .removeEntries, .entryKeys = &.{"a"} };
+    const first = try commandJson(a, one);
+    one.entryKeys = &.{"b"};
+    try std.testing.expect(!std.mem.eql(u8, first, try commandJson(a, one)));
 }
 
 test "legacy command fingerprints survive rolling coordinator upgrades" {

@@ -12,7 +12,20 @@ pub const Track = struct {
     cid: []const u8,
     durationMs: u64,
     key: ?[]const u8 = null,
+    from: ?Source = null,
+
+    /// Written without `from` when there is none, so everything else keeps the bytes it had before tracks said it.
+    pub fn jsonStringify(self: Track, writer: anytype) !void {
+        const bare = .{ .id = self.id, .uri = self.uri, .cid = self.cid, .durationMs = self.durationMs, .key = self.key };
+        if (self.from) |from|
+            try writer.write(.{ .id = bare.id, .uri = bare.uri, .cid = bare.cid, .durationMs = bare.durationMs, .key = bare.key, .from = from })
+        else
+            try writer.write(bare);
+    }
 };
+/// What a picked track was queued with: an album or a list, by the name people saw. The id tells two queued copies
+/// apart. A track queued by itself has none, and so does everything after `explicitEnd`, which `label` names.
+pub const Source = struct { id: []const u8, label: []const u8 };
 
 pub const Repeat = enum { off, all, one };
 pub const TailKind = enum { collection, generated };
@@ -60,7 +73,7 @@ pub const State = struct {
     personal: ?Personal = null,
 };
 
-pub const Action = enum { play, pause, seek, replaceQueue, selectTrack, enqueue, removeEntry, moveEntry, playContext, clearPicks, shufflePicks, setRepeat, setContinuation, appendContinuation, advance, progress, connected, disconnected, transfer };
+pub const Action = enum { play, pause, seek, replaceQueue, selectTrack, enqueue, removeEntry, removeEntries, restoreEntries, moveEntry, playContext, clearPicks, shufflePicks, setRepeat, setContinuation, appendContinuation, advance, progress, connected, disconnected, transfer };
 pub const Command = struct {
     id: []const u8,
     epoch: []const u8,
@@ -73,7 +86,13 @@ pub const Command = struct {
     index: ?u32 = null,
     entry: ?Track = null,
     entryKey: ?[]const u8 = null,
+    /// removeEntries: the tracks to take out, whichever of them are still to come
+    entryKeys: ?[]const []const u8 = null,
     beforeKey: ?[]const u8 = null,
+    /// restoreEntries: what all of `queue` came from
+    from: ?Source = null,
+    /// restoreEntries: they were the list being played, after the picks
+    tail: ?bool = null,
     label: ?[]const u8 = null,
     repeat: ?Repeat = null,
     keepPlaying: ?bool = null,
@@ -101,6 +120,10 @@ pub fn validListen(listen: Listen) bool {
     return boundedId(listen.id) and listen.startedAtMs >= 0 and listen.startedAtMs <= max_counter and listen.heardMs <= max_position_ms;
 }
 
+pub fn validSource(source: Source) bool {
+    return boundedId(source.id) and source.label.len > 0 and source.label.len <= 200 and std.unicode.utf8ValidateSlice(source.label);
+}
+
 pub fn boundedId(value: []const u8) bool {
     if (value.len == 0 or value.len > 64) return false;
     for (value) |byte| if (!std.ascii.isAlphanumeric(byte) and byte != '-' and byte != '_') return false;
@@ -116,6 +139,7 @@ pub fn validateReferences(allocator: std.mem.Allocator, queue: []const Track, co
     for (queue) |track| {
         if (track.id.len > 2048 or track.uri.len > 1024 or track.cid.len > 128 or
             (!allow_unknown_duration and track.durationMs == 0) or track.durationMs > max_position_ms) return false;
+        if (track.from) |from| if (!validSource(from)) return false;
         var uri_buffer: [1024]u8 = undefined;
         const uri = track_id.decodeAnyForm(&uri_buffer, track.id) catch return false;
         if (!std.mem.eql(u8, uri, track.uri)) return false;
