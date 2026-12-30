@@ -55,6 +55,8 @@ pub const State = struct {
     playing: bool,
     positionMs: u64,
     updatedAtMs: i64,
+    /// Which version of the jam's records its people write, fixed when it starts.
+    recordsVersion: ?u32 = null,
     personal: ?Personal = null,
 };
 

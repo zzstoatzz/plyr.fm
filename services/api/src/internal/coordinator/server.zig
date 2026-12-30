@@ -757,7 +757,7 @@ fn door(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
 }
 
 fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context, personal_join: bool) !void {
-    const Initial = struct { queue: []model.Track, index: u32 = 0, playing: bool = false, positionMs: u64 = 0, personal: ?protocol.Personal = null };
+    const Initial = struct { queue: []model.Track, index: u32 = 0, playing: bool = false, positionMs: u64 = 0, recordsVersion: ?u32 = null, personal: ?protocol.Personal = null };
     const Request = struct {
         host: []const u8 = "",
         key: []const u8 = "",
@@ -797,18 +797,20 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
     if (snapshot == null) {
         if (!std.mem.eql(u8, admission.actor, admission.host)) return error.RoomNotStarted;
         const initial = request.initial orelse if (personal_join) Initial{ .queue = &.{} } else return error.RoomNotStarted;
+        const queue = if (personal_join) initial.queue else try model.named(a, &.{}, initial.queue, admission.host, initial.recordsVersion != null) orelse return error.InvalidRequest;
         var bytes: [16]u8 = undefined;
         context.io.random(&bytes);
         const epoch = try a.print("{x}", .{bytes});
         snapshot = context.store.createAt(a, admission.room, .{
             .epoch = epoch,
             .revision = 0,
-            .queue = initial.queue,
+            .queue = queue,
             .index = initial.index,
             .occurrence = if (initial.queue.len == 0) 0 else 1,
             .playing = initial.playing,
             .positionMs = initial.positionMs,
             .updatedAtMs = 0,
+            .recordsVersion = if (personal_join) null else initial.recordsVersion,
             .personal = if (personal_join) blk: {
                 var value = initial.personal orelse protocol.Personal{ .explicitEnd = @intCast(initial.queue.len) };
                 value.output = if (initial.playing) .{ .clientId = client.?.id, .connectionId = client.?.connection } else null;

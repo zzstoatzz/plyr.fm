@@ -494,8 +494,8 @@ const lua_common =
     \\ return j
     \\end
     \\local function encode(s)
-    \\ local q={}; for i,t in ipairs(s.queue) do if type(s.personal)=='table' then q[i]=cjson.encode(t) else q[i]=cjson.encode({id=t.id,uri=t.uri,cid=t.cid,durationMs=t.durationMs}) end end
-    \\ return '{"epoch":'..cjson.encode(s.epoch)..',"revision":'..string.format('%.0f',s.revision)..',"queue":['..table.concat(q,',')..'],"index":'..s.index..',"occurrence":'..string.format('%.0f',s.occurrence)..',"playing":'..tostring(s.playing)..',"positionMs":'..string.format('%.0f',s.positionMs)..',"updatedAtMs":'..string.format('%.0f',s.updatedAtMs)..(type(s.personal)=='table' and ',"personal":'..personaljson(s.personal) or '')..'}'
+    \\ local q={}; for i,t in ipairs(s.queue) do if type(s.personal)=='table' then q[i]=cjson.encode(t) else q[i]=cjson.encode({id=t.id,uri=t.uri,cid=t.cid,durationMs=t.durationMs,key=type(t.key)=='string' and t.key or nil}) end end
+    \\ return '{"epoch":'..cjson.encode(s.epoch)..',"revision":'..string.format('%.0f',s.revision)..',"queue":['..table.concat(q,',')..'],"index":'..s.index..',"occurrence":'..string.format('%.0f',s.occurrence)..',"playing":'..tostring(s.playing)..',"positionMs":'..string.format('%.0f',s.positionMs)..',"updatedAtMs":'..string.format('%.0f',s.updatedAtMs)..(type(s.recordsVersion)=='number' and ',"recordsVersion":'..string.format('%.0f',s.recordsVersion) or '')..(type(s.personal)=='table' and ',"personal":'..personaljson(s.personal) or '')..'}'
     \\end
     \\
 ;
@@ -607,6 +607,17 @@ test "Redis sequences two instances, deduplicates commands, and preserves epochs
     try std.testing.expect(inherited.state.playing);
     try std.testing.expectEqual(@as(u64, 5432), inherited.state.positionMs);
     try std.testing.expect(inherited.state.updatedAtMs >= before_create);
+    _ = try left.send(a, &.{ "DEL", at_keys[0], at_keys[1], at_keys[2], at_keys[3] }, false);
+    var named = tracks[0];
+    named.key = fixture_host ++ "/one";
+    var recorded = try left.createAt(allocator, at_room, .{ .epoch = "recorded", .revision = 0, .queue = &.{named}, .index = 0, .occurrence = 1, .playing = false, .positionMs = 0, .updatedAtMs = 0, .recordsVersion = 1 });
+    defer recorded.deinit();
+    var played = try right.apply(allocator, at_room, fixture_guest, fixture_host, .{ .id = "play", .epoch = "recorded", .expectedRevision = 0, .occurrence = 1, .action = .play });
+    defer played.deinit();
+    for ([_]model.State{ recorded.state, played.snapshot.state }) |state| {
+        try std.testing.expectEqual(@as(?u32, 1), state.recordsVersion);
+        try std.testing.expectEqualStrings(named.key.?, state.queue[0].key.?);
+    }
     _ = try left.send(a, &.{ "DEL", at_keys[0], at_keys[1], at_keys[2], at_keys[3] }, false);
     var empty = try right.create(allocator, at_room, "empty", &.{});
     defer empty.deinit();

@@ -23,6 +23,38 @@ pub fn validateState(allocator: std.mem.Allocator, state: State, collection: []c
     return state.index < state.queue.len and state.positionMs <= state.queue[state.index].durationMs;
 }
 
+/// Every song says who added it: its key is `{did}/{record key}`, naming the record its adder wrote for it in the jam's
+/// space. A song already in the jam keeps its key. One that comes without gets its sender's name and no record, except in a
+/// jam whose people write records: there another app couldn't tell who added it. The same song can be in there twice, so each
+/// one already there is used once, by the song that names it first. Null means the queue can't be taken.
+pub fn named(allocator: std.mem.Allocator, current: []const protocol.Track, queue: []const protocol.Track, actor_did: []const u8, records: bool) !?[]const protocol.Track {
+    const next = try allocator.dupe(protocol.Track, queue);
+    const used = try allocator.alloc(bool, current.len);
+    @memset(used, false);
+    for (next) |track| {
+        const key = track.key orelse continue;
+        for (current, used) |known, *taken| {
+            if (taken.* or known.key == null or !std.mem.eql(u8, known.uri, track.uri) or !std.mem.eql(u8, known.key.?, key)) continue;
+            taken.* = true;
+            break;
+        } else if (!namedBy(key, actor_did)) return null;
+    }
+    const nobodys = try allocator.print("{s}/unrecorded", .{actor_did});
+    for (next) |*track| {
+        if (track.key != null) continue;
+        track.key = for (current, used) |known, *taken| {
+            if (taken.* or !std.mem.eql(u8, known.uri, track.uri)) continue;
+            taken.* = true;
+            break known.key;
+        } else if (records) return null else nobodys;
+    }
+    return next;
+}
+
+fn namedBy(key: []const u8, did: []const u8) bool {
+    return key.len > did.len + 1 and std.mem.startsWith(u8, key, did) and key[did.len] == '/' and boundedId(key[did.len + 1 ..]);
+}
+
 pub fn positionAt(state: State, now_ms: i64) u64 {
     if (state.personal != null) return personal.position(state, now_ms);
     if (state.queue.len == 0) return 0;
@@ -91,7 +123,7 @@ pub fn transitionAsClient(allocator: std.mem.Allocator, state: State, command: C
             // the same track by uri: an artist's edit doesn't restart it
             const same = state.queue.len > 0 and queue.len > 0 and
                 std.mem.eql(u8, state.queue[state.index].uri, queue[command.index.?].uri);
-            next.queue = queue;
+            next.queue = try named(allocator, state.queue, queue, actor_did, state.recordsVersion != null) orelse return .{ .outcome = .invalid, .state = state };
             next.playing = command.playing orelse state.playing;
             next.index = command.index.?;
             if (!same) {
@@ -137,6 +169,73 @@ test "selecting the current track cannot bypass host-only seek" {
     command.positionMs = null;
     command.expectedRevision = 99;
     try std.testing.expectEqual(Outcome.conflict, (try transition(a, played.state, command, "guest", "host", 250, "fm.plyr.dev.track")).outcome);
+}
+
+test "every song a jam takes says who added it, and nobody speaks for another" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const uri = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/fm.plyr.dev.track/first";
+    const other_uri = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/fm.plyr.dev.track/other";
+    var encoded: [256]u8 = undefined;
+    var other_encoded: [256]u8 = undefined;
+    const song: Track = .{ .id = try track_id.encode(&encoded, uri), .uri = uri, .cid = "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm", .durationMs = 1000 };
+    var other = song;
+    other.id = try track_id.encode(&other_encoded, other_uri);
+    other.uri = other_uri;
+    var hosts = song;
+    hosts.key = "did:plc:host/one";
+    const state: State = .{ .epoch = "epoch", .revision = 0, .queue = &.{hosts}, .index = 0, .occurrence = 1, .playing = false, .positionMs = 0, .updatedAtMs = 100 };
+    const cases = [_]struct { key: ?[]const u8, kept: ?[]const u8 }{
+        .{ .key = "did:plc:guest/two", .kept = "did:plc:guest/two" },
+        // an app from before records
+        .{ .key = null, .kept = "did:plc:guest/unrecorded" },
+        .{ .key = "did:plc:host/one", .kept = null },
+        .{ .key = "did:plc:host/two", .kept = null },
+        .{ .key = "did:plc:guest/", .kept = null },
+        .{ .key = "did:plc:guest2/two", .kept = null },
+    };
+    for (cases) |case| {
+        other.key = case.key;
+        // that app forgets the keys of the songs it moves, too
+        const command: Command = .{ .id = "add", .epoch = "epoch", .expectedRevision = 0, .occurrence = 1, .action = .replaceQueue, .queue = &.{ song, other }, .index = 0 };
+        const result = try transition(a, state, command, "did:plc:guest", "did:plc:host", 200, "fm.plyr.dev.track");
+        try std.testing.expectEqual(if (case.kept == null) Outcome.invalid else Outcome.applied, result.outcome);
+        try std.testing.expectEqualStrings("did:plc:host/one", result.state.queue[0].key.?);
+        if (case.kept) |kept| try std.testing.expectEqualStrings(kept, result.state.queue[1].key.?);
+        var recorded = state;
+        recorded.recordsVersion = 1;
+        const strict = try transition(a, recorded, command, "did:plc:guest", "did:plc:host", 200, "fm.plyr.dev.track");
+        try std.testing.expectEqual(if (case.kept == null or case.key == null) Outcome.invalid else Outcome.applied, strict.outcome);
+    }
+}
+
+test "a song added again is its sender's, whichever copy came first" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const one: Track = .{ .id = "1", .uri = "1", .cid = "c", .durationMs = 1 };
+    const two: Track = .{ .id = "2", .uri = "2", .cid = "c", .durationMs = 1 };
+    var hosts = one;
+    hosts.key = "host/unrecorded";
+    var guests = one;
+    guests.key = "guest/unrecorded";
+    const cases = [_]struct { before: []const Track, sent: []const Track, by: ?[]const ?[]const u8 }{
+        .{ .before = &.{hosts}, .sent = &.{ one, one }, .by = &.{ "host/unrecorded", "guest/unrecorded" } },
+        // the copy that says whose it is goes first
+        .{ .before = &.{ hosts, guests }, .sent = &.{ one, hosts }, .by = &.{ "guest/unrecorded", "host/unrecorded" } },
+        .{ .before = &.{hosts}, .sent = &.{ one, hosts }, .by = &.{ "guest/unrecorded", "host/unrecorded" } },
+        // nobody adds another in the host's name
+        .{ .before = &.{hosts}, .sent = &.{ hosts, hosts }, .by = null },
+        // a song from before anyone was named stays that way
+        .{ .before = &.{one}, .sent = &.{ two, one }, .by = &.{ "guest/unrecorded", null } },
+    };
+    for (cases) |case| {
+        const next = try named(a, case.before, case.sent, "guest", false);
+        try std.testing.expectEqual(case.by == null, next == null);
+        if (case.by) |by| for (by, next.?) |expected, track| try std.testing.expectEqualDeep(expected, track.key);
+    }
+    try std.testing.expectEqual(null, try named(a, &.{hosts}, &.{ one, one }, "guest", true));
 }
 
 test "queue references require matching canonical IDs and record CIDs" {
