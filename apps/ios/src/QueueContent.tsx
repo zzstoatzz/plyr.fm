@@ -62,7 +62,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
     easeLayout({ reduce: theme.reduceMotion });
     player.setKeepPlaying(on);
     setPreferences({ keepPlaying: on });
-    toast.add(on ? 'keep playing is on: your queue won’t run out' : 'keep playing is off: it stops when your queue ends', 'success', 4000, undefined, 'keep playing');
+    toast.add(on ? 'keeps playing when your queue ends' : 'stops when your queue ends', 'success', 4000, undefined, 'keep playing');
   };
   const RepeatIcon = player.repeat === 'one' ? Repeat1 : Repeat;
   // The reorder hint gets its own room above the list until it is seen, so it never covers a row or shifts one mid-touch.
