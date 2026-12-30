@@ -165,6 +165,10 @@ input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px colo
 .tracklist .playing-wave { margin-inline-start: 0.75rem; align-self: center; }
 .subtle { color: var(--muted); }
 @media (pointer: coarse) { html.held { overflow: hidden; } }
+/* a hold that opens a menu (press-menu.ts) must not also select words: not the ones held, nor whatever opens under the
+   finger before it lifts. A mouse can still select a row's text. */
+@media (pointer: coarse) { [data-press-menu] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
+html[data-press-held] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .truncate { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .page-content { max-width: 84rem; margin-inline: auto; padding: clamp(1rem, 3vw, 2.25rem); }
 .state { color: var(--muted); margin: 1rem 0; }
