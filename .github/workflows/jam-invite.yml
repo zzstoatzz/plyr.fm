@@ -8,6 +8,7 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 7d5d6cc7b125e4a21dc5a3f428a30a92956bc996
+  JS_COMMIT: f03903ca
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -40,17 +41,15 @@ jobs:
           xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=65M396B5CL > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
       - name: put this version's JavaScript in, signed in as a made-up host
-        run: ./jam-invite/js.sh "$SHELL_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
+        run: ./jam-invite/js.sh "$JS_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
       - name: build the tests
         run: |
           brew install -q xcodegen
           (cd jam-invite/uitests && xcodegen)
           xcodebuild build-for-testing -quiet -project jam-invite/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
-      - run: ./jam-invite/drive.sh light "$RUNNER_TEMP/new.app" test70Start test71Person
+      - run: ./jam-invite/drive.sh light "$RUNNER_TEMP/new.app" test70Share test71Person test72Later
       - if: always()
-        run: DARK=1 ./jam-invite/drive.sh dark "$RUNNER_TEMP/new.app" test70Start
-      - if: always()
-        run: SIZE=accessibility-extra-large ./jam-invite/drive.sh big "$RUNNER_TEMP/new.app" test70Start
+        run: DARK=1 SIZE=accessibility-extra-large ./jam-invite/drive.sh big "$RUNNER_TEMP/new.app" test71Person test72Later
       - if: always()
         uses: actions/upload-artifact@v4
         with:

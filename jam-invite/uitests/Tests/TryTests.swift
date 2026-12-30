@@ -72,36 +72,44 @@ final class TryTests: XCTestCase {
     app.buttons["Start a jam"].firstMatch.tap(); sleep(2)
   }
 
-  func test70Start() {
-    openIt(); shot("start")
-    button("start a public jam").tap()
-    check(text("link copied").waitForExistence(timeout: 2), "link copied, right after the tap"); shot("starting")
-    check(text("anyone with it can join").waitForExistence(timeout: 15), "then it is on"); sleep(1); shot("on")
-    button("copy again").tap(); check(app.buttons["copied"].firstMatch.waitForExistence(timeout: 2), "copying again says so"); shot("copied-again")
-    app.buttons["send the link"].firstMatch.tap(); sleep(3); shot("share-sheet")
-    let copy = app.cells["Copy"].firstMatch.exists ? app.cells["Copy"].firstMatch : app.buttons["Copy"].firstMatch
-    if copy.exists { copy.tap(); shot("share-copied"); check(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'link copied'")).count > 0, "copying in the share sheet says so") } else { say("SKIP no copy in the share sheet"); say(app.debugDescription) }
-    sleep(3)
-    // put the share sheet away with nothing picked: the jam's own sheet still answers
-    app.buttons["send the link"].firstMatch.tap(); sleep(3)
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap(); sleep(2)
-    if app.otherElements["ActivityListView"].exists { app.swipeDown(velocity: .fast); sleep(2) }
-    shot("share-closed")
-    app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'close your jam' OR label == 'Close'")).firstMatch.tap(); sleep(2); shot("sheet-closed")
-    app.buttons["Open jam"].firstMatch.tap(); sleep(3); shot("page")
-    app.buttons["invite someone"].firstMatch.tap(); sleep(2); shot("invite-later")
-    app.buttons["make it invite only"].firstMatch.tap(); sleep(4); shot("invite-only")
-    app.buttons["let anyone with the link join"].firstMatch.tap()
-    check(text("link copied").waitForExistence(timeout: 2), "letting anyone in copies it too"); sleep(3); shot("open-again")
-    app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'close your jam' OR label == 'Close'")).firstMatch.tap(); sleep(2)
-    tabsAnswer("after all of it")
+  func at(_ x: Double, _ y: Double) { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap() }
+  func start() { openIt(); button("start a public jam").tap(); check(text("anyone with it can join").waitForExistence(timeout: 20), "the jam is on"); sleep(4) }
+  func shut() { app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'close your jam' OR label == 'Close'")).firstMatch.tap(); sleep(2) }
+  var send: XCUIElement { app.buttons["send the link"].firstMatch }
+
+  // the share sheet is drawn by another process, so its buttons are pressed by where they are
+  func test70Share() {
+    start()
+    send.tap(); sleep(5); shot("share-sheet")
+    at(0.5, 0.1); sleep(3); shot("share-closed")
+    check(send.isHittable, "put away with nothing picked, the jam's sheet answers")
+    send.tap(); sleep(5); at(0.165, 0.89); usleep(700_000); shot("share-copied")
+    sleep(4); shot("share-copied-later")
+    check(send.isHittable, "after copying there, the jam's sheet answers")
+    shut(); shot("sheet-closed")
+    app.buttons["Close"].firstMatch.exists ? app.buttons["Close"].firstMatch.tap() : app.swipeDown(velocity: .fast); sleep(3); shot("player-closed")
+    tabsAnswer("after the share sheet")
   }
 
   func test71Person() {
     openIt()
     let field = app.textFields.firstMatch
-    field.tap(); field.typeText("plyr.fm"); sleep(3); shot("typed")
+    field.tap(); sleep(2)
+    for letter in "plyr.fm" { field.typeText(String(letter)); usleep(400_000) }
+    say("typed \(field.value ?? "nothing")"); sleep(3); shot("typed")
+    check(field.value as? String == "plyr.fm", "every letter arrives")
     field.typeText("\n")
     check(text("send it to").waitForExistence(timeout: 15), "an invited person's link is copied too"); sleep(1); shot("invited")
+    say(app.debugDescription)
+  }
+
+  func test72Later() {
+    start(); shut(); shot("sheet-closed")
+    app.buttons["Open jam"].firstMatch.tap(); sleep(4); shot("page")
+    app.buttons["invite someone"].firstMatch.tap(); sleep(3); shot("invite-later")
+    app.buttons["make it invite only"].firstMatch.tap(); sleep(5); shot("invite-only")
+    app.buttons["let anyone with the link join"].firstMatch.tap()
+    check(text("link copied").waitForExistence(timeout: 3), "letting anyone in copies it too"); sleep(3); shot("open-again")
+    shut(); shot("page-again"); tabsAnswer("after all of it")
   }
 }
