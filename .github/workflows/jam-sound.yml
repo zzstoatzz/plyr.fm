@@ -9,7 +9,7 @@ permissions:
 env:
   SHELL_COMMIT: 417fad7084874fe300307a33e197c3b78ac8cd19
   OLD: 897ae9935d5bc29fb26e035734e3debace02077a
-  NEW: d4aac4fe7e37cccadb3e8e162a49dad0df277b6e
+  NEW: 8ae3f1f69e9dc09b9462a4f0a917aeb365c2fbb8
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1

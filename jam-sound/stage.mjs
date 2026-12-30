@@ -7,12 +7,13 @@ swap("import { useEffect", "import { Alert } from 'react-native';\nimport { useE
 swap('export function useJamPlayback(', `
 const ROOM = { id: 'trk_xbtmt2zjwlrfegqvch7fboei.3n5rskys5jsjb', uri: 'at://did:plc:xbtmt2zjwlrfegqvch7fboei/fm.plyr.track/3n5rskys5jsjb', cid: 'bafyreifyevqpluf6tcjckrigd432pytgvbs4wvyfurdwjbwqc4pbjquidy', durationMs: 829000 };
 const room = { playing: true, positionMs: 100000, updatedAtMs: 0, revision: 1 };
-const where = () => (room.positionMs + (room.playing ? Date.now() - room.updatedAtMs : 0)) / 1000;
+const where = () => (room.positionMs + (room.playing ? time() - room.updatedAtMs : 0)) / 1000;
+let slip = 0; const time = () => Date.now() + slip;
 let wire: any, jumps: string[] = [], since = 0;
-const tell = () => wire?.onmessage?.({ data: JSON.stringify({ type: 'state', serverTimeMs: Date.now(), state: { epoch: 'e', occurrence: 1, index: 0, queue: [ROOM], ...room } }) });
-const press = (playing: boolean) => { room.positionMs = Math.round(where() * 1000); room.updatedAtMs = Date.now(); room.playing = playing; room.revision++; tell(); };
+const tell = () => wire?.onmessage?.({ data: JSON.stringify({ type: 'state', serverTimeMs: time(), state: { epoch: 'e', occurrence: 1, index: 0, queue: [ROOM], ...room } }) });
+const press = (playing: boolean) => { room.positionMs = Math.round(where() * 1000); room.updatedAtMs = time(); room.playing = playing; room.revision++; tell(); };
 const madeUp = (): any => {
-  wire = { readyState: 1, close() {}, send(value: string) { const said = JSON.parse(value); if (said.type === 'ping') setTimeout(() => wire.onmessage?.({ data: JSON.stringify({ type: 'pong', id: said.id, serverTimeMs: Date.now() }) }), 40); } };
+  wire = { readyState: 1, close() {}, send(value: string) { const said = JSON.parse(value); if (said.type === 'ping') setTimeout(() => wire.onmessage?.({ data: JSON.stringify({ type: 'pong', id: said.id, serverTimeMs: time() }) }), 40); } };
   setTimeout(() => { wire.onopen?.({}); tell(); }, 60);
   return wire;
 };
@@ -32,12 +33,15 @@ export function useJamPlayback(`);
 swap('target: () => runtime.current, did, socket: openCoordinatorSocket,', 'target: () => Object.assign(Object.create(runtime.current), { seek: (to: number) => { jumps.push(((Date.now() - since) / 1000).toFixed(1)); return runtime.current.seek(to); } }), did, socket: madeUp,');
 swap('  const playingHere =', `  useEffect(() => {
     const timer = setTimeout(async () => {
-      room.updatedAtMs = Date.now();
+      room.updatedAtMs = time();
       controller.join({ host: 'did:plc:madeuphostmadeuphostmade', key: 'k', admit: async () => ({ ticket: '', websocketUrl: 'ws://made-up' }) });
       const first = await listen(() => runtime.current, 75, 'joined');
       press(false); await new Promise(done => setTimeout(done, 3000)); press(true);
       const again = await listen(() => runtime.current, 40, 'after a pause');
-      Alert.alert('how it sounded', first + '\\n' + again);
+      slip = 4000; await new Promise(done => setTimeout(done, 1000));
+      press(false); await new Promise(done => setTimeout(done, 3000)); press(true);
+      const slipped = await listen(() => runtime.current, 40, 'after its clock slipped');
+      Alert.alert('how it sounded', first + '\\n' + again + '\\n' + slipped);
     }, 8000);
     return () => clearTimeout(timer);
   }, [controller]);

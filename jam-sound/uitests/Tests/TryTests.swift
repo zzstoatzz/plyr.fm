@@ -41,7 +41,7 @@ final class TryTests: XCTestCase {
     launch()
     sleep(40); shot("in-the-jam")
     let done = app.alerts["how it sounded"]
-    check(done.waitForExistence(timeout: 200), "it finished")
+    check(done.waitForExistence(timeout: 260), "it finished")
     for i in 0..<done.staticTexts.count { say("PASS said: \(done.staticTexts.element(boundBy: i).label)") }
     shot("after")
   }
