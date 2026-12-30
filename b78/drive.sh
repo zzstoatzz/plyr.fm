@@ -8,7 +8,7 @@ xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null
 [ "${DARK:-}" ] && xcrun simctl ui "$U" appearance dark
 xcrun simctl install "$U" "$A"
 mkdir -p "shots/$N"
-sleep 20
+sleep 300
 xcrun simctl io "$U" recordVideo --codec h264 --force "shots/$N/film.mp4" > /dev/null 2>&1 & V=$!
 ONLY=(); for t in "$@"; do ONLY+=("-only-testing:Try/TryTests/$t"); done
 xcodebuild test-without-building -project b78/uitests/Try.xcodeproj -scheme Try -destination "id=$U" -derivedDataPath "$RUNNER_TEMP/uidd" -resultBundlePath "$RUNNER_TEMP/$N.xcresult" ${ONLY[@]+"${ONLY[@]}"} > "shots/$N/log.txt" 2>&1
