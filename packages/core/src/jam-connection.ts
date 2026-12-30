@@ -47,7 +47,7 @@ export type JamIntent =
   | { action: 'seek'; positionMs: number }
   | { action: 'replaceQueue'; queue: JamTrack[]; index: number; playing?: boolean }
   | { action: 'selectTrack'; index: number; playing?: boolean };
-export type JamQueueEdit = (queue: JamTrack[], index: number) => { queue: JamTrack[]; index: number };
+export type JamQueueEdit = (queue: JamTrack[], index: number) => { queue: JamTrack[]; index: number; playing?: boolean };
 
 export type PersonalQueueIntent = DurableQueueEdit
   | { action: 'playContext'; queue: (JamTrack & { key: string })[]; index: number; label?: string; playing: boolean; positionMs?: number }
@@ -314,12 +314,17 @@ export class JamConnection {
     return this.queueEdit(edit, true);
   }
 
+  /** An edit that holds whatever else changed in the queue meanwhile: it's worked out on the queue as it is when it goes out. */
+  mergeQueue(edit: JamQueueEdit): boolean {
+    return this.queueEdit(edit, false);
+  }
+
   appendQueue(tracks: JamTrack[]): boolean {
-    return this.queueEdit((queue, index) => ({ queue: [...queue, ...tracks], index }), false);
+    return this.mergeQueue((queue, index) => ({ queue: [...queue, ...tracks], index }));
   }
 
   insertNext(tracks: JamTrack[]): boolean {
-    return this.queueEdit((queue, index) => ({ queue: [...queue.slice(0, index + 1), ...tracks, ...queue.slice(index + 1)], index }), false);
+    return this.mergeQueue((queue, index) => ({ queue: [...queue.slice(0, index + 1), ...tracks, ...queue.slice(index + 1)], index }));
   }
 
   private queueEdit(apply: JamQueueEdit, requireSameQueue: boolean): boolean {

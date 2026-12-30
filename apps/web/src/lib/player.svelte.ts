@@ -13,6 +13,7 @@ import { keepPlayingSource } from '@plyr/next-core/keep-playing';
 import { blockedSet } from './blocked-accounts';
 import type { createJamPlayback, ActiveJam } from '@plyr/next-core/jam-playback';
 import type { JamIntent, JamLook } from '@plyr/next-core/jam-connection';
+import { jamAddedWords } from '@plyr/next-core/jam-words';
 import { PlayOutbox } from '@plyr/next-core/play-outbox';
 import { playMetrics } from '@plyr/next-core/play-metrics';
 import { artistName } from '@plyr/next-core/artist-name';
@@ -281,6 +282,8 @@ class Player {
 			this.#startLocal(tracks, at);
 			return;
 		}
+		// a jam is everyone's: a press puts the song in line and never cuts off the one that's on
+		if (this.jam) { this.addToJam([track]); return; }
 		if (isPrivateTrack(track)) {
 			if (!privateLibrary.ownsPrivateTrack(track, auth.getAuth().did)) return;
 			if (!this.privateMode) this.#holdQueue();
@@ -289,12 +292,16 @@ class Player {
 			this.#startLocal(tracks, at);
 			return;
 		}
-		if (this.jam) {
-			this.#jam?.replaceQueue(tracks, at, true);
-			return;
-		}
 		if (this.localMode) this.#leaveLocalMode();
 		this.#model.play(track, collection && tracks, label);
+	}
+
+	/** Puts songs in line for everyone in the jam, and says so with a way to skip to them. */
+	addToJam(tracks: Track[]) {
+		const added = this.#jam?.add(tracks);
+		if (!added) return;
+		const { words, good, playNow } = jamAddedWords(added.outcome, added.count);
+		toast.add(words, good ? 'success' : 'info', playNow ? 5000 : 4000, playNow ? { label: 'play now', run: () => { this.#jam?.playAdded(tracks); }, stays: true } : undefined, 'jam add');
 	}
 
 	canPlayFrom(track: Track) {
@@ -641,6 +648,8 @@ class Player {
 		} else if (!this.#model.defer(position)) this.#setPosition(position);
 	}
 
+	/** what's still to come in the jam, by record address */
+	jamNext = $derived.by(() => this.jam ? new Set(this.queue.slice(this.index + 1).map(track => track.record.uri)) : undefined);
 	get position() {
 		if (this.jam?.pendingSeekMs !== undefined) return this.jam.pendingSeekMs / 1000;
 		return this.localMode ? this.time : this.snapshot.restoredPosition ?? this.time;
@@ -696,13 +705,14 @@ class Player {
 	#add(track: Track, next: boolean, quiet = false) {
 		if (this.liveStation) return;
 		const title = track.metadata.title || 'untitled';
+		if (this.jam && (!next || isPrivateTrack(track))) { this.addToJam([track]); return; }
 		if (isPrivateTrack(track)) {
 			if (!privateLibrary.ownsPrivateTrack(track, auth.getAuth().did)) return;
 			if (!this.privateMode) { this.play(track); return; }
 			this.queue = next ? [...this.queue.slice(0, this.index + 1), track, ...this.queue.slice(this.index + 1)] : [...this.queue, track];
 		} else if (this.privateMode) {
 			return;
-		} else if (!(next ? this.#jam?.playNext([track]) : this.#jam?.enqueue([track]))) {
+		} else if (!this.#jam?.playNext([track])) {
 			if (!this.current) { this.play(track); return; }
 			if (next) this.#model.playNext(track); else this.#model.enqueue(track);
 		}
@@ -715,7 +725,8 @@ class Player {
 	enqueueCollection(tracks: Track[], label: string, quiet = false) {
 		if (!this.canEditPublicQueue) return;
 		const available = tracks.filter(track => track.record.cid && !isPrivateTrack(track));
-		if (!this.#jam?.enqueue(available)) this.#model.enqueueCollection(available, label);
+		if (this.jam) { this.addToJam(available); return; }
+		this.#model.enqueueCollection(available, label);
 		if (!quiet && available.length) this.#sayQueued(`queued ${label}`);
 	}
 	remove(index: number) {

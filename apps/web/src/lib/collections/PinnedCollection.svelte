@@ -46,7 +46,7 @@
   <span class="actions">
     {#if failed && retry}<button type="button" class="text-button" onclick={retry}>try again</button>{:else}
     <PlayButton class="hero-round play" name={title} context={tracksContext(list)} disabled={!list.length} start={() => player.play(list[0], list, title)} />
-    <button type="button" class="hero-round" aria-label={`Shuffle ${title}`} title="shuffle" disabled={list.length < 2} onclick={shuffle}><Icon name="shuffle" /></button>
+    {#if !player.jam}<button type="button" class="hero-round" aria-label={`Shuffle ${title}`} title="shuffle" disabled={list.length < 2} onclick={shuffle}><Icon name="shuffle" /></button>{/if}
     {/if}
   </span>
   <span class="chevron" aria-hidden="true"><Icon name="chevron" /></span>

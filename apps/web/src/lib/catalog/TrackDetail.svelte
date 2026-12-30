@@ -8,14 +8,14 @@
 	import { accessLabel } from '@plyr/next-core/access/label';
 	import { authConfig } from '$lib/auth-config';
 	import { isPrivateTrack } from '@plyr/next-core/track-access';
-	import { showsPause, tracksContext } from '@plyr/next-core/play-context';
+	import { pressLabel, showsPause, tracksContext } from '@plyr/next-core/play-context';
 	import { trackArtwork } from '@plyr/next-core/artwork';
 	import { sellers } from '$lib/track-extras';
 	import { trackAlbum } from './track-album.svelte';
 	import { comments as trackComments } from '$lib/listening/comments';
 	import { parseChapters, clock } from '@plyr/next-core/chapters';
 	import { player } from '$lib/player.svelte';
-	import { contextState, pressContext } from '$lib/play-control.svelte';
+	import { contextPress, contextState, pressContext } from '$lib/play-control.svelte';
 	import { artistName, trackHref } from '$lib/tracks';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
@@ -47,6 +47,7 @@
 	const playState = $derived(contextState(context));
 	const active = $derived(playState !== 'idle');
 	const pause = $derived(showsPause(playState));
+	const does = $derived(contextPress(context));
 	const canDiscuss = $derived(!isPrivateTrack(track));
 	let account = $state.raw(auth.getAuth());
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
@@ -138,8 +139,8 @@
 </header>
 
 {#snippet transport()}
-	<button class="primary-button play" type="button" data-play-state={playState} aria-label={pause ? 'Pause' : 'Play'} onclick={play}><Icon name={pause ? 'pause' : 'play'} size={30} /></button>
-	{#if canDiscuss}<button class="icon-button" type="button" aria-label="Add to queue" disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="add_to_queue" /></button>{/if}
+	<button class="primary-button play" type="button" data-play-state={playState} aria-label={does === 'play' ? 'Play' : does === 'pause' ? 'Pause' : pressLabel(does, track.metadata.title)} onclick={play}><Icon name={{ play: 'play', pause: 'pause', add: 'add', added: 'done' }[does] as 'play'} size={30} /></button>
+	{#if canDiscuss && !player.jam}<button class="icon-button" type="button" aria-label="Add to queue" disabled={!player.canEditPublicQueue} title={!player.canEditPublicQueue ? "play a public track to change queues" : undefined} onclick={() => player.enqueue(track)}><Icon name="add_to_queue" /></button>{/if}
 {/snippet}
 
 {#snippet purchase()}

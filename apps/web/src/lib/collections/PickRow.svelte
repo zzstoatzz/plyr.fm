@@ -2,25 +2,25 @@
 	import type { Track } from '@plyr/next-core/api';
 	import { trackArtwork } from '@plyr/next-core/artwork';
 	import type { PlaylistPick } from '@plyr/next-core/collections/playlist-picks';
-	import { showsPause, tracksContext } from '@plyr/next-core/play-context';
-	import { contextState, pressContext } from '$lib/play-control.svelte';
+	import { pressLabel, tracksContext } from '@plyr/next-core/play-context';
+	import { contextPress, contextState, pressContext } from '$lib/play-control.svelte';
 	import { player } from '$lib/player.svelte';
 	import { artistName, trackHref } from '$lib/tracks';
 	import Artwork from '$lib/ui/Artwork.svelte';
 	import Icon from '$lib/ui/Icon.svelte';
-	import PlayingWave from '$lib/ui/PlayingWave.svelte';
+	import PressMark from '$lib/ui/PressMark.svelte';
 
 	let { track, pick, added = false, add }: { track: Track; pick?: PlaylistPick; added?: boolean; add: () => void } = $props();
 	const context = $derived(tracksContext([track]));
 	const state = $derived(contextState(context));
-	const playing = $derived(showsPause(state));
+	const does = $derived(contextPress(context));
 	const title = $derived(track.metadata.title || 'untitled');
 </script>
 
 <li class:on={state !== 'idle'}>
-	<button type="button" class="art" aria-label={`${playing ? 'Pause' : 'Play'} ${title}`} onclick={() => pressContext(context, () => player.play(track))}>
+	<button type="button" class="art" aria-label={pressLabel(does, title)} onclick={() => pressContext(context, () => player.play(track))}>
 		<Artwork src={trackArtwork(track)} />
-		<span class="play" class:playing>{#if playing}<PlayingWave />{:else}<Icon name="play" size={20} />{/if}</span>
+		<!-- its + is the playlist's, so the jam's is the queue --><span class="play" class:playing={does === 'pause'} class:adds={does === 'add' || does === 'added'}><PressMark {does} size={20} add="add_to_queue" /></span>
 	</button>
 	<div class="text">
 		<a class="truncate title" href={trackHref(track)}>{title}</a>
@@ -41,7 +41,8 @@
 	@media (hover: hover) { li:hover { background: var(--hover); } }
 	.art { position: relative; padding: 0; border: 0; border-radius: 0.42rem; background: none; overflow: hidden; }
 	.play { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 0.5); color: white; opacity: 0; }
-	.play.playing, li:hover .play, .art:focus-visible .play { opacity: 1; }
+	.play.playing, .play.adds, li:hover .play, .art:focus-visible .play { opacity: 1; }
+	.play.adds { background: none; }
 	.text { display: grid; min-width: 0; }
 	.title { font-weight: 650; }
 	.on .title { color: var(--accent); }

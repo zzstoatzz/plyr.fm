@@ -353,10 +353,12 @@
 	});
 </script>
 
+{#snippet addSongs()}<a class="add-songs" href={resolve('/search')}><span class="tile"><Icon name="add" size={20} /></span>add songs</a>{/snippet}
+
 <section aria-label="Queue" class="queue" class:rail={!!close}>
 	{#if wash}<div class="wash" aria-hidden="true" style:--wash={`url("${wash}")`}></div>{/if}
 	<header>
-		<h1>queue</h1>
+		<h1>{jam ? 'jam queue' : 'queue'}</h1>
 		<div class="actions">
 			{#if jam || player.current && player.canEditPublicQueue}
 				<JamButton size={18} toStart />
@@ -401,6 +403,8 @@
 		</section>
 		{#if nothingNext && player.canEditPublicQueue && !player.jam}
 			<QueueSuggestions empty />
+		{:else if nothingNext && jam}
+			<section aria-labelledby="jam-next"><div class="queue-head"><h2 id="jam-next">up next</h2></div>{@render addSongs()}</section>
 		{:else if nothingNext}
 			<p class="empty">add a track to hear it next.</p>
 		{/if}
@@ -420,6 +424,7 @@
 						{#if pieced}<button class="chunk-clear" type="button" aria-label="clear {called(chunk)}" onclick={event => void clearChunk(chunk, event.currentTarget)}>clear</button>{/if}
 					{/if}
 				</div>
+				{#if jam && at === 0}{@render addSongs()}{/if}
 				{@render rows(chunk)}
 			</section>
 		{/each}
@@ -481,6 +486,10 @@
 
 <style>
 	.jam { display: flex; align-items: center; gap: 0.8rem; min-width: 0; padding: 0.7rem 0.8rem; border-radius: 0.9rem; background: color-mix(in srgb, var(--accent) 14%, transparent); --ring: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+	.add-songs { display: flex; align-items: center; gap: 0.75rem; padding-block: 0.2rem; color: var(--accent); font-weight: 650; }
+	.add-songs:hover { text-decoration: none; }
+	.tile { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.5rem; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+	.add-songs:hover .tile { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 	.on { display: grid; rotate: -90deg; color: var(--muted); }
 	.by { display: flex; align-items: center; gap: 0.4rem; min-width: 0; font-size: var(--t-12-8); }
 	.row .by { flex: 0 1 auto; max-width: 6.5rem; }

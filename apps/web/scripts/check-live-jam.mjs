@@ -211,9 +211,20 @@ try {
   await guestPage.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'library', exact: true }).click();
   await guestPage.getByRole('link', { name: 'open queue', exact: true }).click();
   const guestQueue = guestPage.getByRole('region', { name: 'Queue', exact: true });
-  const guestNext = guestQueue.getByRole('region', { name: 'up next' }).getByRole('link');
+  const guestNext = guestQueue.getByRole('region', { name: 'up next' }).locator('a[href^="/track/"]');
   await guestNext.first().waitFor();
   assert.deepEqual(await guestNext.allTextContents(), titles);
+
+  step('adding a song as the guest');
+  await guestPage.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'home', exact: true }).click();
+  const tap = guestPage.getByTestId('home-track-row').getByRole('button', { name: /^Add .* to the jam$/ }).first();
+  const added = (await tap.getAttribute('aria-label')).replace(/^Add | to the jam$/g, '');
+  await tap.click();
+  await guestPage.getByText('added to the jam', { exact: true }).waitFor();
+  await hostNext.nth(titles.length).waitFor();
+  assert.deepEqual(await hostNext.allTextContents(), [...titles, added], 'the song goes to the end of the jam’s queue');
+  await hostPage.getByTestId('player-dock').getByText(track, { exact: true }).waitFor();
+  await playing(hostPage);
 
   step('verifying that host pause reaches the guest');
   await hostPage.getByTestId('player-dock').getByRole('button', { name: 'Pause', exact: true }).click();

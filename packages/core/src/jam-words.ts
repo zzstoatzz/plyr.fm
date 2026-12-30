@@ -17,3 +17,22 @@ export function jamPeople(names: readonly string[], count: number): string {
 	const last = count > 3 ? undefined : names[count - 1];
 	return `${shown.join(', ')} and ${last ?? `${count - shown.length} more`}`;
 }
+
+/** What became of songs someone put in the jam. */
+export type JamAdded = 'added' | 'playing' | 'there' | 'private' | 'not ready' | 'full' | 'offline';
+
+/** What to say about it. `playNow`: the songs are up next, so the message can offer to skip to them. */
+export function jamAddedWords(added: JamAdded, count = 1): { words: string; good: boolean; playNow: boolean } {
+	const songs = count === 1 ? '' : `${count} songs `;
+	switch (added) {
+		case 'added': return { words: `${songs}added to the jam`, good: true, playNow: true };
+		case 'playing': return { words: `${songs}added to the jam`, good: true, playNow: false };
+		case 'there': return { words: 'already up next in the jam', good: true, playNow: true };
+		case 'private': return { words: 'only you can hear this, so it can’t go in the jam', good: false, playNow: false };
+		case 'not ready': return { words: 'this can’t go in the jam yet', good: false, playNow: false };
+		case 'full': return { words: 'the jam’s queue is full', good: false, playNow: false };
+		case 'offline': return { words: 'the jam is reconnecting. try again in a moment', good: false, playNow: false };
+	}
+}
+
+export const LEAVE_JAM_FOR_RADIO = 'the radio can’t play in a jam';

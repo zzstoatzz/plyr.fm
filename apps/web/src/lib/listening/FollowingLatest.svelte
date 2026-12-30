@@ -4,18 +4,18 @@
   import { resolve } from '$app/paths';
   import type { Track } from '@plyr/next-core/api';
   import { trackArtwork } from '@plyr/next-core/artwork';
-  import { showsPause, tracksContext } from '@plyr/next-core/play-context';
+  import { pressLabel, tracksContext } from '@plyr/next-core/play-context';
   import { shuffled } from '@plyr/next-core/queue-state';
   import { auth } from '$lib/auth';
   import { player } from '$lib/player.svelte';
-  import { contextState, pressContext } from '$lib/play-control.svelte';
+  import { contextPress, contextState, pressContext } from '$lib/play-control.svelte';
   import RowPlaybackProblem from './RowPlaybackProblem.svelte';
   import { artistName, clock, trackHref } from '$lib/tracks';
   import Icon from '$lib/ui/Icon.svelte';
   import LoadFailed from '$lib/ui/LoadFailed.svelte';
   import Artwork from '$lib/ui/Artwork.svelte';
   import Loading from '$lib/ui/Loading.svelte';
-  import PlayingWave from '$lib/ui/PlayingWave.svelte';
+  import PressMark from '$lib/ui/PressMark.svelte';
   import { postedAt } from './format';
   import { newFromFollows } from './following';
   import { savedShelf } from './saved-shelf';
@@ -63,7 +63,7 @@
   }
   const label = 'new from people you know';
   const current = (track: Track) => contextState(tracksContext([track])) !== 'idle';
-  const playing = (track: Track) => showsPause(contextState(tracksContext([track])));
+  const doing = (track: Track) => contextPress(tracksContext([track]));
   function play(track: Track) {
     pressContext(tracksContext([track]), () => player.play(track, tracks, label));
   }
@@ -91,7 +91,7 @@
   <section class="following" aria-label="New from people you know" data-testid="following-latest">
     <header>
       <h2>{label}</h2>
-      {#if tracks.length > 1}<button class="text-button each" type="button" aria-label="play one from each" title="play one from each" onclick={shuffle}><Icon name="shuffle" size={17} /><span>play one from each</span></button>{/if}
+      {#if tracks.length > 1 && !player.jam}<button class="text-button each" type="button" aria-label="play one from each" title="play one from each" onclick={shuffle}><Icon name="shuffle" size={17} /><span>play one from each</span></button>{/if}
       {#if !(edges.start && edges.end)}<span class="pager"><button class="icon-button" type="button" aria-label="Scroll back" disabled={edges.start} onclick={() => page(-1)}><Icon name="back" size={18} /></button><button class="icon-button" type="button" aria-label="Scroll forward" disabled={edges.end} onclick={() => page(1)}><Icon name="chevron" size={18} /></button></span>{/if}
     </header>
     {#if pending}<Loading label="finding new uploads from people you know" inline />{/if}
@@ -99,9 +99,10 @@
       <div class="releases" bind:this={strip} onscroll={measure}>
         {#each tracks as track (track.id)}
           {@const artist = resolve('/(app)/u/[actor]', { actor: track.artist.profile.handle || track.artist.did })}
+          {@const does = doing(track)}
           <article class:current={current(track)} data-track-id={track.id}>
-            <button class="playback" type="button" aria-label={`${playing(track) ? 'Pause' : 'Play'} ${track.metadata.title} by ${artistName(track)}`} onclick={() => play(track)}>
-              <span class="cover"><Artwork src={trackArtwork(track)} /><span class="play" class:on={playing(track)}>{#if playing(track)}<PlayingWave />{:else}<Icon name="play" size={18} />{/if}</span></span>
+            <button class="playback" type="button" aria-label={pressLabel(does, `${track.metadata.title} by ${artistName(track)}`)} onclick={() => play(track)}>
+              <span class="cover"><Artwork src={trackArtwork(track)} /><span class="play" class:on={does === 'pause'} class:adds={does === 'add' || does === 'added'}><PressMark {does} size={18} /></span></span>
             </button>
             <div class="copy">
               <a class="title truncate" href={trackHref(track)}>{track.metadata.title}</a>
@@ -134,7 +135,8 @@
   .playback::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: 0.6rem; }
   .cover { position: relative; display: block; width: 2.5rem; border-radius: 0.42rem; overflow: hidden; }
   .play { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 0.5); color: white; opacity: 0; }
-  .play.on, .playback:focus-visible .play { opacity: 1; }
+  .play.on, .play.adds, .playback:focus-visible .play { opacity: 1; }
+  .play.adds { background: none; }
   @media (hover: hover) { article:hover .play { opacity: 1; } }
   .copy { flex: 1; min-width: 0; display: grid; }
   .copy a { position: relative; z-index: 2; max-width: 100%; }

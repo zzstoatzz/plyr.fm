@@ -2,14 +2,13 @@
 	/** A numbered track in a stats list: cover (press to play), title, artist or sound, a bar of its plays against the top one. */
 	import type { Track } from '@plyr/next-core/api';
 	import { trackArtwork } from '@plyr/next-core/artwork';
-	import { showsPause, tracksContext } from '@plyr/next-core/play-context';
+	import { pressLabel, tracksContext } from '@plyr/next-core/play-context';
 	import { resolve } from '$app/paths';
 	import { player } from '$lib/player.svelte';
-	import { contextState, pressContext } from '$lib/play-control.svelte';
+	import { contextPress, contextState, pressContext } from '$lib/play-control.svelte';
 	import { artistName, trackHref } from '$lib/tracks';
 	import Artwork from '$lib/ui/Artwork.svelte';
-	import Icon from '$lib/ui/Icon.svelte';
-	import PlayingWave from '$lib/ui/PlayingWave.svelte';
+	import PressMark from '$lib/ui/PressMark.svelte';
 	import RowPlaybackProblem from '$lib/listening/RowPlaybackProblem.svelte';
 
 	let { track, rank, plays, max, collection, sound, showArtist = true }: {
@@ -17,15 +16,15 @@
 	} = $props();
 	const context = $derived(tracksContext([track]));
 	const playState = $derived(contextState(context));
-	const playing = $derived(showsPause(playState));
+	const does = $derived(contextPress(context));
 	const title = $derived(track.metadata.title || 'untitled');
 </script>
 
 <li class="ranked">
 	<span class="rank" aria-hidden="true">{rank}</span>
-	<button class="cover" type="button" aria-label={`${playing ? 'Pause' : 'Play'} ${title}`} onclick={() => pressContext(context, () => player.play(track, collection, 'stats'))}>
+	<button class="cover" type="button" aria-label={pressLabel(does, title)} onclick={() => pressContext(context, () => player.play(track, collection, 'stats'))}>
 		<Artwork src={trackArtwork(track)} />
-		<span class="play" class:playing>{#if playing}<PlayingWave />{:else}<Icon name="play" size={18} />{/if}</span>
+		<span class="play" class:playing={does === 'pause'} class:adds={does === 'add' || does === 'added'}><PressMark {does} size={18} /></span>
 	</button>
 	<div class="name">
 		<a class="truncate title" href={trackHref(track)}>{title}</a>
@@ -42,7 +41,8 @@
 	.rank { color: var(--faint); font-size: var(--t-13-6); text-align: right; font-variant-numeric: tabular-nums; }
 	.cover { position: relative; display: block; padding: 0; border: 0; border-radius: 0.25rem; overflow: hidden; background: transparent; }
 	.play { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 0.5); color: white; opacity: 0; }
-	.play.playing, .cover:hover .play, .cover:focus-visible .play { opacity: 1; }
+	.play.playing, .play.adds, .cover:hover .play, .cover:focus-visible .play { opacity: 1; }
+	.play.adds { background: none; }
 	.name { display: grid; gap: 0.2rem; min-width: 0; justify-items: start; }
 	.title { font-weight: 700; font-size: var(--t-15); max-width: 100%; }
 	.sub { color: var(--faint); font-size: var(--t-13-6); max-width: 100%; }

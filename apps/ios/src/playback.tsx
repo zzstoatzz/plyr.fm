@@ -463,7 +463,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       return;
     }
     privateOutput(false);
-    if (!jam.replaceQueue(tracks, at, true)) personal.play(track, tracks, tracks.length > 1 ? label ?? 'collection' : undefined);
+    if (!jam.add([track])) personal.play(track, tracks, tracks.length > 1 ? label ?? 'collection' : undefined);
   }
 
   function visit(track: Track, seconds: number) {
@@ -671,11 +671,11 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       if (isPrivateTrack(track)) { if (privateMode.current && track.artist.did === auth.did) setQueue(items => [...items, track]); else play(track); return; }
       if (privateMode.current) { toast.info('play a public track to change queues'); return; }
       if (!quiet) toast.success(`queued ${track.metadata.title}`, 3000, viewQueue);
-      if (!jam.enqueue([track])) personal.enqueue(track);
+      if (!jam.add([track])) personal.enqueue(track);
     },
     enqueueAll: (tracks, label) => {
       const available = tracks.filter(track => track.record.cid && !isPrivateTrack(track));
-      if (privateMode.current) toast.info('play a public track to change queues'); else if (available.length) { toast.success(`queued ${label}`, 3000, viewQueue); if (!jam.enqueue(available)) personal.enqueueCollection(available); }
+      if (privateMode.current) toast.info('play a public track to change queues'); else if (available.length) { toast.success(`queued ${label}`, 3000, viewQueue); if (!jam.add(available)) personal.enqueueCollection(available); }
     },
     playNext: (track) => {
       if (isPrivateTrack(track)) { if (privateMode.current && track.artist.did === auth.did) setQueue(items => [...items.slice(0, index + 1), track, ...items.slice(index + 1)]); else play(track); return; }
