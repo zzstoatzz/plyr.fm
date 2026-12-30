@@ -21,8 +21,7 @@ final class TryTests: XCTestCase {
   func open(_ way: String, _ path: String) {
     if way == "safari" {
       app = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-      app.launch()
-      XCUIDevice.shared.system.open(URL(string: site + path)!)
+      app.activate() // drive.sh opened the page
     } else {
       app = XCUIApplication()
       app.launchArguments = [way, site + path]
@@ -52,7 +51,7 @@ final class TryTests: XCTestCase {
     sleep(2)
     let screen = app.frame
     // rows wholly on screen, clear of the bars at the top and bottom
-    let rows = plays.allElementsBoundByIndex.map(\.frame).filter { $0.minY > 140 && $0.maxY < screen.height - 220 && $0.height > 20 }
+    let rows = plays.allElementsBoundByIndex.map(\.frame).filter { $0.minY > 140 && $0.minX < 60 && $0.width < 80 && $0.maxY < screen.height - 220 && $0.height > 20 }
     check(rows.count >= 2, "\(way): \(rows.count) tracks on screen")
     guard let high = rows.first, let low = rows.last else { return }
     let spots: [(String, CGFloat, CGFloat)] = [

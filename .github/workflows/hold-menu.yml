@@ -15,7 +15,7 @@ jobs:
       matrix:
         include:
           - { name: before, commit: 9fb5c14f }
-          - { name: after, commit: 8f6adadd }
+          - { name: after, commit: 10c10ebd }
     steps:
       - uses: actions/checkout@v4
       - name: build the site and the tests
