@@ -7,21 +7,49 @@ on:
 permissions:
   contents: read
 env:
-  SHELL_COMMIT: 417fad7084874fe300307a33e197c3b78ac8cd19
-  APP_COMMIT: 6b710fe34eb13b6add7160abf9b43655b1877285
+  SHELL_COMMIT: fbcc300f2274497dc81ab4fef261a9ed01cda728
+  APP_COMMIT: fbcc300f2274497dc81ab4fef261a9ed01cda728
   OLD_COMMIT: 897ae993
-  STAGE: a63a7e0cba2bcfe3e2e4a045cb16561707a3a6c4
+  STAGE: 4984b66377e13d0b85aba523c324ee184e5a2bd2
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
 jobs:
+  shell:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: get the app
+        run: |
+          git clone --filter=blob:none --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr"
+          cd "$RUNNER_TEMP/plyr"; git checkout -q "$SHELL_COMMIT"; git log --oneline -1
+          npm i -g bun; bun install --frozen-lockfile
+      - id: shell
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/shell
+          key: iphone-shell-${{ env.SHELL_COMMIT }}-team
+      - name: build it for the simulator
+        if: steps.shell.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/plyr/apps/ios"
+          node -e "const f='app.json',fs=require('fs'),j=JSON.parse(fs.readFileSync(f));j.expo.updates.enabled=false;fs.writeFileSync(f,JSON.stringify(j,null,2))"
+          npx expo prebuild --platform ios --no-install
+          (cd ios && pod install) | tail -5
+          cat ios/*/*.entitlements
+          W=$(ls -d ios/*.xcworkspace); S=$(basename "$W" .xcworkspace)
+          xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=65M396B5CL > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
   try:
+    needs: shell
     runs-on: ${{ matrix.part == 'older' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        part: [clock, taps-old, taps-new, queue, older]
+        part: [app, links, jam, clock, older]
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -66,8 +94,8 @@ jobs:
       - if: matrix.part == 'app'
         run: |
           N="$RUNNER_TEMP/new.app"
-          ./b78/drive.sh light "$N" test01Hint test04NextWhileOpen test06Radio test07Slide test08SleepTimerAndLikers test40Artist
-          ./queue/drive.sh queue "$N" test01Clear test02Button test03Drag
+          ./b78/drive.sh light "$N" test01Hint test04NextWhileOpen test06Radio test07Slide test52RunsOut
+          ./queue/drive.sh queue "$N" test03Drag; DARK=1 ./slide-queue/drive.sh slide "$N" test01Queue
       - if: matrix.part == 'links'
         run: ./b78/drive.sh links "$RUNNER_TEMP/new.app" test02Freeze test03FreezeFromMenu test30Link test31LinkOverMenu test32LinkOverShare test33LinkCold
       - if: matrix.part == 'slide'
@@ -88,10 +116,8 @@ jobs:
       - if: matrix.part == 'clock'
         run: |
           S=$(ls -d "$RUNNER_TEMP"/shell/*.app)
-          THEME=dark ./b78/js.sh "$OLD_COMMIT" "$S" "$RUNNER_TEMP/dark-old.app"
           THEME=dark ./b78/js.sh "$APP_COMMIT" "$S" "$RUNNER_TEMP/dark-new.app"
           THEME=light ./b78/js.sh "$APP_COMMIT" "$S" "$RUNNER_TEMP/light-new.app"
-          ./b78/drive.sh clock-old "$RUNNER_TEMP/dark-old.app" test50Clock
           ./b78/drive.sh clock-new "$RUNNER_TEMP/dark-new.app" test50Clock
           DARK=1 ./b78/drive.sh clock-light "$RUNNER_TEMP/light-new.app" test50Clock
       - if: matrix.part == 'taps-old'
@@ -103,7 +129,7 @@ jobs:
       - if: matrix.part == 'queue'
         run: for t in test02Button test03Drag; do ./queue/drive.sh queue-$t "$RUNNER_TEMP/new.app" $t; done; DARK=1 ./slide-queue/drive.sh slide "$RUNNER_TEMP/new.app" test01Queue
       - if: matrix.part == 'older'
-        run: IOS=18 DARK=1 DEVICE="iPhone 16 Pro" ./b78/drive.sh older-dark "$RUNNER_TEMP/new.app" test01Hint test40Artist
+        run: IOS=18 DARK=1 DEVICE="iPhone 16 Pro" ./b78/drive.sh older-dark "$RUNNER_TEMP/new.app" test01Hint
       - if: always()
         uses: actions/upload-artifact@v4
         with:

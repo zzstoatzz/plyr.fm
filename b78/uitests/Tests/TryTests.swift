@@ -335,4 +335,16 @@ final class TryTests: XCTestCase {
     }
     check(missed == 0, "\(missed) of 16 first taps missed")
   }
+
+  // a song that runs out, outside a jam: the next one plays
+  func test52RunsOut() {
+    launch(); play(); openPlayer()
+    let hint = app.buttons["got it"].firstMatch
+    if hint.waitForExistence(timeout: 3) { hint.tap(); sleep(2) }
+    let first = mini.exists ? mini.label : ""
+    shot("before")
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.737)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.737)), withVelocity: .slow, thenHoldForDuration: 0.3)
+    sleep(1); shot("near-the-end"); sleep(30); shot("after")
+    close.tap(); sleep(2); say("was \(first), now \(mini.label)"); shot("closed")
+  }
 }
