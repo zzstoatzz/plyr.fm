@@ -8,7 +8,8 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 417fad7084874fe300307a33e197c3b78ac8cd19
-  APP_COMMIT: e0c9ee780d222822d99e97321dfe6521301fb7e4
+  APP_COMMIT: 6b710fe34eb13b6add7160abf9b43655b1877285
+  OLD_COMMIT: 897ae993
   STAGE: a63a7e0cba2bcfe3e2e4a045cb16561707a3a6c4
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
@@ -20,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [app, links, slide, large, jam, older]
+        part: [clock, taps-old, taps-new, queue, older]
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -84,6 +85,23 @@ jobs:
           ./b78/drive.sh jam "$N" test20Jam test21Elsewhere test22JamPage
           DARK=1 ./b78/drive.sh jam-dark "$N" test20Jam test22JamPage
           SIZE=accessibility-extra-extra-extra-large ./b78/drive.sh jam-largest "$N" test20Jam test22JamPage
+      - if: matrix.part == 'clock'
+        run: |
+          S=$(ls -d "$RUNNER_TEMP"/shell/*.app)
+          THEME=dark ./b78/js.sh "$OLD_COMMIT" "$S" "$RUNNER_TEMP/dark-old.app"
+          THEME=dark ./b78/js.sh "$APP_COMMIT" "$S" "$RUNNER_TEMP/dark-new.app"
+          THEME=light ./b78/js.sh "$APP_COMMIT" "$S" "$RUNNER_TEMP/light-new.app"
+          ./b78/drive.sh clock-old "$RUNNER_TEMP/dark-old.app" test50Clock
+          ./b78/drive.sh clock-new "$RUNNER_TEMP/dark-new.app" test50Clock
+          DARK=1 ./b78/drive.sh clock-light "$RUNNER_TEMP/light-new.app" test50Clock
+      - if: matrix.part == 'taps-old'
+        run: |
+          ./b78/js.sh "$OLD_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/old.app"
+          ./b78/drive.sh taps-old "$RUNNER_TEMP/old.app" test51FirstTap
+      - if: matrix.part == 'taps-new'
+        run: ./b78/drive.sh taps-new "$RUNNER_TEMP/new.app" test51FirstTap
+      - if: matrix.part == 'queue'
+        run: for t in test02Button test03Drag; do ./queue/drive.sh queue-$t "$RUNNER_TEMP/new.app" $t; done; DARK=1 ./slide-queue/drive.sh slide "$RUNNER_TEMP/new.app" test01Queue
       - if: matrix.part == 'older'
         run: IOS=18 DARK=1 DEVICE="iPhone 16 Pro" ./b78/drive.sh older-dark "$RUNNER_TEMP/new.app" test01Hint test40Artist
       - if: always()

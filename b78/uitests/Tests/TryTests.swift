@@ -9,7 +9,7 @@ final class TryTests: XCTestCase {
 
   override func setUp() {
     continueAfterFailure = true
-    executionTimeAllowance = 300
+    executionTimeAllowance = 900
   }
 
   func say(_ words: String) { print("TRY \(name) \(words)") }
@@ -300,5 +300,39 @@ final class TryTests: XCTestCase {
     leave.tap(); sleep(1)
     check(!app.buttons["join the jam here"].firstMatch.exists, "then it's gone")
     shot("queue-left")
+  }
+
+  // a light phone with plyr.fm set to dark, or the other way round: the clock and battery on every kind of screen
+  func test50Clock() {
+    launch(); shot("home"); play(); openPlayer()
+    let hint = app.buttons["got it"].firstMatch
+    if hint.waitForExistence(timeout: 3) { hint.tap(); sleep(1) }
+    shot("now-playing")
+    let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More' OR label BEGINSWITH 'Track options'")).allElementsBoundByIndex.last { $0.isHittable }
+    more?.tap(); sleep(2); shot("menu")
+    app.buttons["Close"].allElementsBoundByIndex.last?.tap(); sleep(1)
+    button("Share").tap(); sleep(3); shot("share")
+    closeShareSheet(); close.tap(); sleep(2); shot("home-again")
+    visit("search"); shot("search")
+    let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue CONTAINS 'tracks'")).firstMatch
+    if field.exists { field.tap(); sleep(2); shot("keyboard") }
+  }
+
+  // the first tap after opening: does it do anything
+  func test51FirstTap() {
+    var missed = 0
+    for turn in 0..<16 {
+      app.launch()
+      let menu = turn % 2 == 0
+      let one = app.buttons.matching(NSPredicate(format: menu ? "label BEGINSWITH 'More options for'" : "label BEGINSWITH 'Play ' AND label != 'Play'")).element(boundBy: 1)
+      _ = one.waitForExistence(timeout: 40)
+      if turn % 4 > 1 { sleep(4) }
+      let label = one.label, at = one.frame
+      app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: menu ? at.midX : at.minX + 40, dy: at.midY)).tap()
+      let ok = menu ? app.buttons["add to queue"].firstMatch.waitForExistence(timeout: 8) : button("Pause " + label.dropFirst(5)).waitForExistence(timeout: 10)
+      say("turn \(turn) \(label) \(turn % 4 > 1 ? "after 4s" : "at once") \(ok ? "answered" : "MISSED")")
+      if !ok { missed += 1; shot("missed-\(turn)") }
+    }
+    check(missed == 0, "\(missed) of 16 first taps missed")
   }
 }

@@ -4,13 +4,13 @@ targets:
   Host:
     type: application
     platform: iOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "18.0"
     sources: [Host]
     settings: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO }
   Try:
     type: bundle.ui-testing
     platform: iOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "18.0"
     sources: [Tests]
     dependencies: [{ target: Host }]
     settings: { GENERATE_INFOPLIST_FILE: YES, TEST_TARGET_NAME: Host, SWIFT_VERSION: "5.0" }
