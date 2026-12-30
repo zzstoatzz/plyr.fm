@@ -9,7 +9,7 @@ permissions:
 env:
   SHELL_COMMIT: fbcc300f2274497dc81ab4fef261a9ed01cda728
   OLD: fbcc300f2274497dc81ab4fef261a9ed01cda728
-  NEW: 1e39de46221592348653fd53eb7ab8d2d9cdab91
+  NEW: 89779c8261477d915e2c5c868424e1bfca2dc1fd
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -54,7 +54,7 @@ jobs:
           xcodebuild build-for-testing -quiet -project drop/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
       - run: |
           mkdir -p shots; nohup node drop/serve.mjs "$PWD/shots/said.txt" > /dev/null 2>&1 &
-          sleep 1; ./drop/drive.sh ${{ matrix.part }} "$RUNNER_TEMP/new.app" ${{ matrix.part == 'OLD' && 'test70Back' || '' }}
+          sleep 1; ./drop/drive.sh ${{ matrix.part }} "$RUNNER_TEMP/new.app" ${{ matrix.part == 'OLD' && 'test60Reset test61Hang test62Error' || 'test70Back test71PausedMeanwhile test72Gone test73NextMeanwhile' }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:

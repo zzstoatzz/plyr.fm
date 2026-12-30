@@ -10,12 +10,15 @@ http.createServer(async (request, response) => {
   const path = request.url;
   if (path === '/log') { let body = ''; for await (const part of request) body += part; note(body); if (body.startsWith('STATE')) states.push(body); return response.end('ok'); }
   if (path === '/last') return response.end(states.at(-1) ?? '');
-  if (path.startsWith('/mode/')) { mode = path.slice(6); note(`-- ${mode}`); if (mode === 'cut') for (const socket of held) socket.destroy(); return response.end('ok'); }
+  if (path.startsWith('/mode/')) { mode = path.slice(6); note(`-- ${mode}`); if (mode !== 'limit' && mode !== 'back') for (const socket of held) socket.destroy(); return response.end('ok'); }
   if (mode === 'cut') { note(`refused ${request.headers.range ?? 'all'}`); return request.socket.destroy(); }
+  if (mode === '503' || mode === '404') { note(`${mode} ${request.headers.range ?? 'all'}`); response.writeHead(+mode); return response.end(); }
+  if (mode === 'hang') { note(`no answer ${request.headers.range ?? 'all'}`); return; }
   held.add(request.socket); request.socket.on('close', () => held.delete(request.socket));
   const range = /bytes=(\d+)-(\d*)/.exec(request.headers.range ?? ''), from = range ? +range[1] : 0, to = range?.[2] ? Math.min(+range[2], file.length - 1) : file.length - 1;
   note(`asked ${request.headers.range ?? 'all'}`);
   response.writeHead(range ? 206 : 200, { 'content-type': 'audio/mpeg', 'accept-ranges': 'bytes', 'content-length': to - from + 1, ...(range ? { 'content-range': `bytes ${from}-${to}/${file.length}` } : {}) });
+  if (mode === 'short') { note('cut short'); response.write(file.subarray(from, Math.min(from + 5_000, to))); return setTimeout(() => request.socket.destroy(), 200); }
   if (mode === 'limit' && to >= cap) { if (from < cap) response.write(file.subarray(from, cap)); return; }
   response.end(file.subarray(from, to + 1));
 }).listen(8123);

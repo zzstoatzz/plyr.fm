@@ -55,7 +55,7 @@ final class TryTests: XCTestCase {
   }
 
   /// plays, and loses the connection with 20 s of the song here. Returns where it broke off.
-  func breakOff() -> Double {
+  func breakOff(_ how: String = "503", wait: Int = 90) -> Double {
     ask("mode/limit"); launch()
     let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play ' AND label != 'Play'")).firstMatch
     _ = row.waitForExistence(timeout: 30); row.tap()
@@ -64,11 +64,16 @@ final class TryTests: XCTestCase {
     mini.tap(); _ = close.waitForExistence(timeout: 10)
     let got = app.buttons["got it"].firstMatch
     if got.waitForExistence(timeout: 3) { got.tap() }
-    shot("playing"); ask("mode/cut")
-    check(until(90) { $0.contains("ready=false") || !$0.contains("error=null") }, "the drop reaches the player")
+    shot("playing"); ask("mode/\(how)")
+    check(until(wait) { $0.contains("ready=false") || !$0.contains("error=null") }, "\(how): the drop reaches the player")
     shot("broke-off"); say("PASS? state \(state())")
     return 20
   }
+
+  // which kinds of drop the player gives up on, and which it waits out by itself
+  func test60Reset() { _ = breakOff("short", wait: 60) }
+  func test61Hang() { _ = breakOff("hang", wait: 75) }
+  func test62Error() { _ = breakOff("503", wait: 60) }
 
   func test70Back() {
     let broke = breakOff(); sleep(6); shot("still-gone"); say("PASS? state \(state())")
