@@ -31,7 +31,7 @@ export function TrackLikes({ track, faces = 0, returnTo, menu = false, iconOnly 
   const label = `${count} ${count === 1 ? 'like' : 'likes'}`;
   return <>
     <View testID="track-like-controls" style={menu ? undefined : { flexDirection: 'row', alignItems: 'center' }}>
-      {auth.did && auth.rpc ? <LikeButton key={`${auth.did}:${track.record.uri}`} track={track} menu={menu} row={row} /> : menu ? <ActionRow icon={Heart} label="sign in to like" href={{ pathname: '/login', params: { return_to: returnTo ?? `/track/${track.id}` } }} onPress={onNavigate} /> :
+      {auth.did && auth.rpc ? <LikeButton key={`${auth.did}:${track.record.uri}`} track={track} menu={menu} row={row} onSlid={onNavigate} /> : menu ? <ActionRow icon={Heart} label="sign in to like" href={{ pathname: '/login', params: { return_to: returnTo ?? `/track/${track.id}` } }} onPress={onNavigate} /> :
         <Link href={{ pathname: '/login', params: { return_to: returnTo ?? `/track/${track.id}` } }} asChild>
           <Pressable accessibilityRole="link" accessibilityLabel="sign in to like" hitSlop={row ? rowSlop : undefined} style={row ? { ...rowTarget, width: heart } : target}>
             <Heart size={row ? heart : theme.grow(21)} color={row ? theme.faint : theme.muted} />
@@ -75,7 +75,7 @@ export async function toggleLike(track: Track) {
   else if (outcome.changed) toast.add(`${outcome.value ? 'liked' : 'unliked'} ${track.metadata.title}`, outcome.value ? 'success' : 'info', 3000, undefined, key);
 }
 
-export function LikeButton({ track, menu, small = false, row = false }: { track: Track; menu?: boolean; small?: boolean; row?: boolean }) {
+export function LikeButton({ track, menu, small = false, row = false, onSlid }: { track: Track; menu?: boolean; /** a slide's release liked it: the menu it was in is done */ onSlid?: () => void; small?: boolean; row?: boolean }) {
   const state = useTrackLike(track);
   const theme = useAppearance();
   useEffect(() => { void likes.load(track); }, [track]);
@@ -83,7 +83,7 @@ export function LikeButton({ track, menu, small = false, row = false }: { track:
   const liked = state.known || state.liked ? state.liked : undefined;
   const retry = !state.known && !!state.error;
   const loading = !state.known && !state.error;
-  return menu ? <ActionRow icon={Heart} label={retry ? 'retry like status' : liked ? 'unlike' : 'like'} onPress={() => void toggleLike(track)} />
+  return menu ? <ActionRow icon={Heart} label={retry ? 'retry like status' : liked ? 'unlike' : 'like'} onPress={() => void toggleLike(track)} onSlide={() => { void toggleLike(track); onSlid?.(); }} />
     : <Pressable accessibilityRole="button" accessibilityLabel={retry ? 'retry like status' : liked ? 'Unlike' : 'Like'}
       accessibilityState={{ selected: liked ?? false, busy: loading }}
       onPress={() => void toggleLike(track)} hitSlop={row ? rowSlop : undefined} style={[row ? [rowTarget, { width: heart }] : small ? smallTarget : target, { opacity: liked === undefined ? 0.5 : 1 }]}>
