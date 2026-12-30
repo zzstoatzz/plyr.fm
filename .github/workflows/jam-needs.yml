@@ -1,0 +1,49 @@
+name: jam needs
+# temporary: photographs the iPhone app's jam screens with a made-up jam: no accounts, no service
+on:
+  push:
+    branches: [try-iphone-77]
+    paths: ['jam-needs/**', '.github/workflows/jam-needs.yml']
+permissions:
+  contents: read
+env:
+  SHELL_COMMIT: ad1b29f6dcf12da66e069ff261bc8e50236bfa00
+  APP_COMMIT: aceaca4e052cc257427575d71892188e98f33570
+  EXPO_PUBLIC_SITE_URL: https://plyr.fm
+  LANG: en_US.UTF-8
+  EXPO_NO_TELEMETRY: 1
+jobs:
+  shoot:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: get the app
+        run: |
+          git clone --filter=blob:none --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr"
+          cd "$RUNNER_TEMP/plyr"; git checkout -q "$SHELL_COMMIT"; git log --oneline -1
+          npm i -g bun; bun install --frozen-lockfile
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/shell
+          key: iphone-shell-${{ env.SHELL_COMMIT }}-1
+          fail-on-cache-miss: true
+      - name: put this version's JavaScript in
+        run: ./jam-needs/js.sh "$APP_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/look.app"
+      - name: build the tests
+        run: |
+          brew install -q xcodegen
+          (cd jam-needs/uitests && xcodegen)
+          xcodebuild build-for-testing -quiet -project jam-needs/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
+      - name: shoot
+        run: |
+          A="$RUNNER_TEMP/look.app"
+          ./jam-needs/drive.sh light "$A"
+          DARK=1 ./jam-needs/drive.sh dark "$A"
+          SIZE=accessibility-extra-large ./jam-needs/drive.sh big "$A"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
+          retention-days: 1
