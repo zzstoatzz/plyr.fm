@@ -51,7 +51,12 @@ final class TryTests: XCTestCase {
     sleep(2)
     let screen = app.frame
     // rows wholly on screen, clear of the bars at the top and bottom
-    let rows = plays.allElementsBoundByIndex.map(\.frame).filter { $0.minY > 140 && $0.minX < 60 && $0.width < 80 && $0.maxY < screen.height - 220 && $0.height > 20 }
+    let frames: [CGRect] = plays.allElementsBoundByIndex.map(\.frame)
+    let bottom: CGFloat = screen.height - 200
+    let rows: [CGRect] = frames.filter { (one: CGRect) -> Bool in
+      if one.minY < 140 || one.maxY > bottom { return false }
+      return one.minX < 60 && one.width < 80 && one.height > 20
+    }
     check(rows.count >= 2, "\(way): \(rows.count) tracks on screen")
     guard let high = rows.first, let low = rows.last else { return }
     let spots: [(String, CGFloat, CGFloat)] = [

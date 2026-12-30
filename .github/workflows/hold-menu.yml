@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: before, commit: 9fb5c14f }
-          - { name: after, commit: 10c10ebd }
+          - { name: before, commit: 9fb5c14f, site: 'http://127.0.0.1:5174' }
+          - { name: live, commit: 0f92272a, site: 'https://plyr.fm' }
     steps:
       - uses: actions/checkout@v4
       - name: build the site and the tests
@@ -23,12 +23,13 @@ jobs:
           set -e
           npm i -g bun > /dev/null; brew install -q xcodegen
           (cd hold-menu/uitests && xcodegen && xcodebuild build-for-testing -quiet -project Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd") & T=$!
+          if [ ${{ matrix.name }} = live ]; then wait $T; exit; fi
           git clone -q --filter=blob:none --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr"
           cd "$RUNNER_TEMP/plyr"; git checkout -q ${{ matrix.commit }}
           bun install --frozen-lockfile > /dev/null; cd apps/web; bun run build > /dev/null
           mv build "$RUNNER_TEMP/${{ matrix.name }}"
           wait $T
-      - run: ./hold-menu/drive.sh ${{ matrix.name }}
+      - run: SITE=${{ matrix.site }} ./hold-menu/drive.sh ${{ matrix.name }}
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "shots-${{ matrix.name }}", path: shots, retention-days: 1 }
