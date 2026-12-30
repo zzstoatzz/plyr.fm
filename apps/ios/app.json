@@ -18,6 +18,9 @@
     "ios": {
       "bundleIdentifier": "fm.plyr",
       "supportsTablet": false,
+      "associatedDomains": [
+        "applinks:plyr.fm"
+      ],
       "config": {
         "usesNonExemptEncryption": false
       },
