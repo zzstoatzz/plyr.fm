@@ -70,7 +70,7 @@ export function JamLive({ jam, path }: { jam: ActiveJam; path: string }) {
             </View>
           </View>}
         </View>
-        {jam.state?.playing && !player.status.playing && !player.loading && <View style={{ flexDirection: 'row' }}>
+        {jam.state?.playing && !jam.pausing && !player.status.playing && !player.loading && <View style={{ flexDirection: 'row' }}>
           <Pill primary icon={<Play size={18} flat color={theme.onAccent} fill={theme.onAccent} />} label="play on this device" accessibilityLabel="play audio on this device" onPress={() => player.jamCommand({ action: 'play' })} /></View>}
         {needs && <View style={styles.needs}>
           <Text style={[quiet, { textAlign: 'center' }]}>{JAM_NEEDS[needs].words}</Text>
