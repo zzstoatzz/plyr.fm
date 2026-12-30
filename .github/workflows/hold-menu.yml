@@ -1,0 +1,34 @@
+name: hold a track on the site
+# temporary: holds tracks on the website in an iPhone simulator, signed out, before and after the fix
+on:
+  push:
+    branches: [try-iphone-77]
+    paths: ['hold-menu/**', '.github/workflows/hold-menu.yml']
+permissions:
+  contents: read
+jobs:
+  hold:
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: before, commit: 9fb5c14f }
+          - { name: after, commit: 8f6adadd }
+    steps:
+      - uses: actions/checkout@v4
+      - name: build the site and the tests
+        run: |
+          set -e
+          npm i -g bun > /dev/null; brew install -q xcodegen
+          (cd hold-menu/uitests && xcodegen && xcodebuild build-for-testing -quiet -project Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd") & T=$!
+          git clone -q --filter=blob:none --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr"
+          cd "$RUNNER_TEMP/plyr"; git checkout -q ${{ matrix.commit }}
+          bun install --frozen-lockfile > /dev/null; cd apps/web; bun run build > /dev/null
+          mv build "$RUNNER_TEMP/${{ matrix.name }}"
+          wait $T
+      - run: ./hold-menu/drive.sh ${{ matrix.name }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "shots-${{ matrix.name }}", path: shots, retention-days: 1 }
