@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import { GlassView } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
@@ -28,6 +28,8 @@ const ROW = 48;
 const PLAYER = 54;
 const GAP = 10;
 const RISE = 40;
+/** how far a jam's line reaches past the glass; it covers one point of the glass too */
+const LINE_OUT = 2 / 3;
 const Glass = Reanimated.createAnimatedComponent(GlassView);
 
 /** The iPhone's tabs with no bar behind them: icons over the page as it blurs out, with the player and the selection as the only glass. Scrolling down tucks the player in beside the tabs. */
@@ -115,23 +117,23 @@ function TuckingPlayer({ tuck, tucked, wide, below }: { tuck: SharedValue<number
     return () => { playerSheet.disc = null; playerSheet.dockTop = undefined; };
   }, [present, tucked, below, height]);
   if (!track) return null;
-  return <>
-    {(player.jam || player.jamElsewhere) && <JamGlow shape={shape} />}
-    <Glass isInteractive glassEffectStyle="regular" colorScheme={theme.dark ? 'dark' : 'light'} style={[{ position: 'absolute', height: PLAYER, borderRadius: PLAYER / 2 }, shape]}>
+  const jamming = !!(player.jam || player.jamElsewhere);
+  return <Glass isInteractive glassEffectStyle="regular" colorScheme={theme.dark ? 'dark' : 'light'} style={[{ position: 'absolute', height: PLAYER, borderRadius: PLAYER / 2 }, shape]}>
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { borderRadius: PLAYER / 2, overflow: 'hidden' }]}>
       <Reanimated.View pointerEvents={tucked ? 'none' : 'box-none'} accessibilityElementsHidden={tucked} style={[{ width: wide, height: PLAYER }, full]}><PlayerBar accessory /></Reanimated.View>
     </View>
     <Reanimated.View pointerEvents={tucked ? 'auto' : 'none'} accessibilityElementsHidden={!tucked} style={[{ position: 'absolute', left: 0, top: 0, width: PLAYER, height: PLAYER }, disc]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open now playing, ${track.metadata.title}`} onPress={() => playerSheet.expand?.()} style={{ padding: 4 }}>
         <View ref={cover} style={flying ? { opacity: 0 } : undefined}><Cover uri={trackArtwork(track)} size={PLAYER - 8} round /></View>
-        <ProgressRing />
+        <ProgressRing inset={jamming ? 3 : 2} />
       </Pressable>
     </Reanimated.View>
-  </Glass></>;
+    {jamming && <JamGlow />}
+  </Glass>;
 }
 
-/** In a jam the player glows, wherever you are in the app. */
-function JamGlow({ shape }: { shape: ComponentProps<typeof Reanimated.View>['style'] }) {
+/** In a jam the player glows, wherever you are in the app. It sits on the glass so it stretches with it under a finger, and the line covers the glass's own edge: beside it, a dark sliver shows. */
+function JamGlow() {
   const theme = useAppearance();
   const breath = useSharedValue(1);
   useEffect(() => {
@@ -140,17 +142,21 @@ function JamGlow({ shape }: { shape: ComponentProps<typeof Reanimated.View>['sty
     return () => cancelAnimation(breath);
   }, [breath, theme.reduceMotion]);
   const glow = useAnimatedStyle(() => ({ opacity: breath.value }));
-  return <Reanimated.View pointerEvents="none" style={[{ position: 'absolute', height: PLAYER, borderRadius: PLAYER / 2, boxShadow: `0px 0px 0px 1.5px ${theme.accent}, 0px 0px 22px ${theme.accent}99` }, shape, glow]} />;
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <Reanimated.View style={[StyleSheet.absoluteFill, { borderRadius: PLAYER / 2, boxShadow: `0px 0px 22px ${theme.accent}99` }, glow]} />
+    {/* only the light breathes: a see-through line would show the glass's edge under it */}
+    <View style={{ position: 'absolute', left: -LINE_OUT, right: -LINE_OUT, top: -LINE_OUT, bottom: -LINE_OUT, borderRadius: PLAYER / 2 + LINE_OUT, borderWidth: LINE_OUT + 1, borderColor: theme.accent }} />
+  </View>;
 }
 
-function ProgressRing() {
+function ProgressRing({ inset }: { inset: number }) {
   const theme = useAppearance();
   const player = usePlayback();
   const heard = usePlaybackTime();
   const time = player.seekPreview ?? heard;
   const duration = player.status.duration || player.current?.metadata.duration_seconds || 0;
   if (!duration || player.live) return null;
-  const radius = PLAYER / 2 - 2;
+  const radius = PLAYER / 2 - inset;
   const around = 2 * Math.PI * radius;
   return <Svg pointerEvents="none" width={PLAYER} height={PLAYER} style={{ position: 'absolute', left: 0, top: 0 }}>
     <Circle cx={PLAYER / 2} cy={PLAYER / 2} r={radius} fill="none" stroke={theme.accent} strokeWidth={2.5} strokeLinecap="round"
