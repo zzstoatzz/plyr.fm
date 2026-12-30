@@ -1,14 +1,14 @@
-name: try the iphone app
-# temporary: builds the iPhone app for the simulator on a clean mac, uses it with made-up accounts, and photographs it
+name: try build 78
+# temporary: builds the iPhone app for the simulator on a clean mac, uses it signed out, and photographs it
 on:
   push:
     branches: [try-iphone-77]
-    paths-ignore: ['large-text/**', '.github/workflows/large-text.yml', 'store-shot/**', '.github/workflows/store-shot.yml']
+    paths: ['b78/**', '.github/workflows/build-78.yml']
 permissions:
   contents: read
 env:
-  APP_COMMIT: ad1b29f6dcf12da66e069ff261bc8e50236bfa00
-  STAGE: 0535d11ca1dbd6dc59a06ec12f77c9674df6e5e5
+  SHELL_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
+  APP_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -20,15 +20,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: get the app
         run: |
-          sw_vers; xcodebuild -version; node -v
           git clone --filter=blob:none --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr"
-          cd "$RUNNER_TEMP/plyr"; git checkout -q "$APP_COMMIT"; git log --oneline -1
+          cd "$RUNNER_TEMP/plyr"; git checkout -q "$SHELL_COMMIT"; git log --oneline -1
           npm i -g bun; bun install --frozen-lockfile
       - id: shell
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/shell
-          key: iphone-shell-${{ env.APP_COMMIT }}-1
+          key: iphone-shell-${{ env.SHELL_COMMIT }}-1
       - name: build it for the simulator
         if: steps.shell.outputs.cache-hit != 'true'
         run: |
@@ -37,25 +36,20 @@ jobs:
           node -e "const f='app.json',fs=require('fs'),j=JSON.parse(fs.readFileSync(f));j.expo.updates.enabled=false;fs.writeFileSync(f,JSON.stringify(j,null,2))"
           npx expo prebuild --platform ios --no-install
           (cd ios && pod install) | tail -5
-          ls ios
+          cat ios/*/*.entitlements
           W=$(ls -d ios/*.xcworkspace); S=$(basename "$W" .xcworkspace)
           xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
-      - name: put each version's JavaScript in
-        run: |
-          B=$(ls -d "$RUNNER_TEMP"/shell/*.app)
-          ./js.sh "$STAGE" "$B" "$RUNNER_TEMP/stage.app"
+      - name: put this version's JavaScript in
+        run: ./b78/js.sh "$APP_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
       - name: build the tests
         run: |
           brew install -q xcodegen
-          (cd uitests && xcodegen)
-          xcodebuild build-for-testing -quiet -project uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
+          (cd b78/uitests && xcodegen)
+          xcodebuild build-for-testing -quiet -project b78/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
       - if: always()
-        name: the jam, light
-        run: ./drive.sh light "$RUNNER_TEMP/stage.app" test20Jam test21Elsewhere
-      - if: always()
-        name: the jam, dark
-        run: DARK=1 ./drive.sh dark "$RUNNER_TEMP/stage.app" test20Jam test21Elsewhere
+        name: links and the freeze
+        run: ./b78/drive.sh links "$RUNNER_TEMP/new.app" test30Link test31LinkOverMenu test32LinkOverShare test33LinkCold test02Freeze test03FreezeFromMenu
       - if: always()
         uses: actions/upload-artifact@v4
         with:
