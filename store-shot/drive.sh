@@ -4,7 +4,7 @@ set -uo pipefail
 N=$1; A=$2; shift 2
 U=$(xcrun simctl create "store-$N" "iPhone 17 Pro Max" "$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-26-[0-9]+' | sort -V | tail -1)")
 xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null
-xcrun simctl status_bar "$U" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 --cellularMode active --operatorName ""
+xcrun simctl status_bar "$U" override --time 9:41 --batteryState discharging --batteryLevel 100 --wifiBars 3 --cellularBars 4 --cellularMode active --operatorName ""
 xcrun simctl ui "$U" appearance dark
 xcrun simctl install "$U" "$A"
 mkdir -p "shots/$N"

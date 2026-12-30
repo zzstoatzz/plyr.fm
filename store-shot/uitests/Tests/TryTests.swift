@@ -40,7 +40,7 @@ final class TryTests: XCTestCase {
   func test01Atlas() {
     launch()
     visit("track/trk_gfrmhdmjvxn2sjedzboeudef.3n3penheadk2i"); shot("track")
-    let start = button("Play Breathe, 1")
+    let start = app.buttons["Play"].firstMatch
     check(start.waitForExistence(timeout: 20), "the track page has play")
     start.tap()
     check(mini.waitForExistence(timeout: 20), "the player shows")
