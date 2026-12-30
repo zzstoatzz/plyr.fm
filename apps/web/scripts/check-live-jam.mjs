@@ -211,7 +211,7 @@ try {
   await guestPage.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'library', exact: true }).click();
   await guestPage.getByRole('link', { name: 'open queue', exact: true }).click();
   const guestQueue = guestPage.getByRole('region', { name: 'Queue', exact: true });
-  const guestNext = guestQueue.getByRole('region', { name: 'up next' }).getByRole('link');
+  const guestNext = guestQueue.getByRole('region', { name: 'up next' }).locator('a[href^="/track/"]');
   await guestNext.first().waitFor();
   assert.deepEqual(await guestNext.allTextContents(), titles);
 

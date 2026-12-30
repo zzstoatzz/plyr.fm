@@ -354,6 +354,8 @@
 	});
 </script>
 
+{#snippet addSongs()}<a class="add-songs" href={resolve('/search')}><span class="tile"><Icon name="add" size={20} /></span>add songs</a>{/snippet}
+
 <section aria-label="Queue" class="queue" class:rail={!!close}>
 	{#if wash}<div class="wash" aria-hidden="true" style:--wash={`url("${wash}")`}></div>{/if}
 	<header>
@@ -402,6 +404,8 @@
 		</section>
 		{#if nothingNext && player.canEditPublicQueue && !player.jam}
 			<QueueSuggestions empty />
+		{:else if nothingNext && jam}
+			<section aria-labelledby="jam-next"><div class="queue-head"><h2 id="jam-next">up next</h2></div>{@render addSongs()}</section>
 		{:else if nothingNext}
 			<p class="empty">{jam ? 'nothing up next.' : 'add a track to hear it next.'}</p>
 		{/if}
@@ -422,6 +426,7 @@
 						{#if pieced}<button class="chunk-clear" type="button" aria-label="clear {called(chunk)}" onclick={event => void clearChunk(chunk, event.currentTarget)}>clear</button>{/if}
 					{/if}
 				</div>
+				{#if jam && at === 0}{@render addSongs()}{/if}
 				{@render rows(chunk)}
 			</section>
 		{/each}

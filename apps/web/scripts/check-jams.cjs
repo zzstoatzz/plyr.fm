@@ -262,7 +262,7 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
     await guestPage.getByRole('link', { name: 'open queue', exact: true }).click();
     const upcoming = guestPage.getByRole('region', { name: 'up next' });
     await upcoming.getByRole('link', { name: catalog[2].metadata.title }).waitFor();
-    assert.deepEqual(await upcoming.getByRole('link').allTextContents(), catalog.slice(1).map(track => track.metadata.title));
+    assert.deepEqual(await upcoming.locator('a[href^="/track/"]').allTextContents(), catalog.slice(1).map(track => track.metadata.title));
     assert.deepEqual(commands.filter(command => command.action === 'replaceQueue').at(-1).queue.map(item => item.durationMs),
       [240_000, ...catalog.slice(1).map(track => track.metadata.duration_seconds * 1000)], 'the first track keeps the length its audio really has');
     await guestPage.getByRole('region', { name: 'up next' }).getByRole('button', { name: 'Play ' + catalog[1].metadata.title }).click();
