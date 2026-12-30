@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 0de345532c3e31d00b14e0b7f4df445cd77728ad
-  APP_COMMIT: 85c3396f026a42b728d4bf08eae4098271a16af1
+  APP_COMMIT: a50f633ae76860da6ee5333be63a9e8a10f0667f
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -20,8 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: largest, size: accessibility-extra-extra-extra-large, tests: test06Under, trace: 1 }
-          - { name: light, size: '', tests: test07Short, trace: 1 }
+          - { name: light, size: '', tests: test08Groups }
+          - { name: dark, size: '', dark: 1, tests: test08Groups }
+          - { name: largest, size: accessibility-extra-extra-extra-large, tests: test04Tall }
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -57,7 +58,7 @@ jobs:
           (cd slide-queue/uitests && xcodegen)
           xcodebuild build-for-testing -quiet -project slide-queue/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
       - name: use it
-        run: SIZE=${{ matrix.size }} ./slide-queue/drive.sh ${{ matrix.name }} "$RUNNER_TEMP/plain.app" ${{ matrix.tests }}
+        run: DARK=${{ matrix.dark }} SIZE=${{ matrix.size }} ./slide-queue/drive.sh ${{ matrix.name }} "$RUNNER_TEMP/plain.app" ${{ matrix.tests }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:

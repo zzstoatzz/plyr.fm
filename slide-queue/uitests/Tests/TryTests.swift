@@ -235,6 +235,22 @@ final class TryTests: XCTestCase {
     }
   }
 
+  // the lines between the groups, above and below the row, sliding across them, and in now playing's sheet
+  func test08Groups() {
+    launch(); play(); app.swipeUp(velocity: .slow); sleep(1)
+    guard let low = row(app.frame.height * 0.62, app.frame.height * 0.78) else { check(false, "a row low on the screen"); return }
+    let save = look(low.at, "sign in to save", "groups-above")
+    slide(low.at, CGPoint(x: low.at.x - 20, y: save.midY)); sleep(3); shot("groups-saved")
+    check(app.buttons["Back"].firstMatch.exists, "sliding over a line to the next group works")
+    app.buttons["Back"].firstMatch.tap(); sleep(2)
+    if let high = row(app.frame.height * 0.12, app.frame.height * 0.36) { _ = look(high.at, "share", "groups-below") } else { say("SKIP no high row") }
+    let title = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Track details:'")).firstMatch
+    if title.exists { title.tap(); sleep(4); shot("groups-page")
+      let more = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'actions' OR label CONTAINS[c] 'options' OR label BEGINSWITH[c] 'more'")).firstMatch
+      if more.exists { more.tap(); sleep(2) } else { say("SKIP no more button") }
+      shot("groups-sheet") }
+  }
+
   // for the film: once from a row in the middle of the list
   func test05Clip() {
     launch(); play(); app.swipeUp(velocity: .slow); sleep(1)
