@@ -68,7 +68,7 @@
 	function start(starter: Starter) {
 		const stack = store.stacks[starter.key];
 		if (typeof stack !== 'object' || !stack.tracks.length) return;
-		if (player.current) player.enqueueCollection(stack.tracks);
+		if (player.current) player.enqueueCollection(stack.tracks, stack.label, true);
 		else player.play(stack.tracks[0], stack.tracks, stack.label);
 		queueSuggestions.started(starter.key);
 	}

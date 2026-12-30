@@ -55,7 +55,7 @@ export function slowQueue(tracks: Track[], { index = 0, positionMs = 0, playing 
     outbox.push(message());
   }
   function apply(command: Record<string, unknown>): string {
-    const rebases = ['enqueue', 'removeEntry', 'moveEntry', 'playContext', 'selectTrack', 'setRepeat', 'setContinuation'].includes(command.action as string);
+    const rebases = ['enqueue', 'removeEntry', 'removeEntries', 'restoreEntries', 'moveEntry', 'playContext', 'selectTrack', 'setRepeat', 'setContinuation'].includes(command.action as string);
     if (!rebases && command.occurrence !== state.occurrence) return 'conflict';
     const mine = command.moveOutput === false ? {} : { output: { clientId: 'tab', connectionId: 'tab-1' }, disconnected: false };
     const started = { positionMs: 0, occurrence: state.occurrence + 1 };
@@ -67,7 +67,13 @@ export function slowQueue(tracks: Track[], { index = 0, positionMs = 0, playing 
       case 'selectTrack': { const at = state.queue.findIndex(entry => entry.key === command.entryKey); if (at < 0) return 'invalid'; change({ index: at, playing: command.playing as boolean, ...(at === state.index ? {} : started) }, mine); return 'applied'; }
       case 'playContext': { const queue = command.queue as Entry[], at = command.index as number, picks = state.queue.slice(state.index + 1, state.personal!.explicitEnd);
         change({ queue: [queue[at], ...picks, ...(command.label ? queue.slice(at + 1).filter(entry => !picks.some(pick => pick.uri === entry.uri)) : [])], index: 0, playing: command.playing as boolean, ...started, positionMs: (command.positionMs as number | undefined) ?? 0 }, { ...mine, explicitEnd: 1 + picks.length, ...(command.label ? { tailKind: 'collection' as const, label: command.label as string } : { tailKind: null, label: null }) }); return 'applied'; }
+      case 'enqueue': { const end = state.personal!.explicitEnd; change({ queue: [...state.queue.slice(0, end), command.entry as Entry, ...state.queue.slice(end)] }, { explicitEnd: end + 1 }); return 'applied'; }
       case 'removeEntry': { const at = state.queue.findIndex(entry => entry.key === command.entryKey); if (at <= state.index) return 'invalid'; change({ queue: state.queue.filter((_, index) => index !== at) }, { explicitEnd: state.personal!.explicitEnd - 1 }); return 'applied'; }
+      case 'removeEntries': { const keys = command.entryKeys as string[], gone = (entry: Entry, at: number) => at > state.index && keys.includes(entry.key), end = state.personal!.explicitEnd - state.queue.slice(0, state.personal!.explicitEnd).filter((entry, at) => gone(entry as Entry, at)).length, queue = state.queue.filter((entry, at) => !gone(entry as Entry, at));
+        change({ queue }, { explicitEnd: end, ...(end === queue.length ? { tailKind: null, label: null } : {}) }); return 'applied'; }
+      case 'restoreEntries': { if (state.queue.some(entry => (command.queue as Entry[]).some(back => back.key === entry.key))) return 'noop'; const back = (command.queue as Entry[]).map(entry => ({ ...entry, ...(command.from && !command.tail ? { from: command.from as Entry['from'] } : {}) })), end = state.personal!.explicitEnd, before = state.queue.findIndex(entry => entry.key === command.beforeKey);
+        if (command.tail) change({ queue: [...state.queue.slice(0, end), ...back] }, { tailKind: 'collection', label: (command.from as { label: string }).label });
+        else { const at = before < 0 ? end : before; change({ queue: [...state.queue.slice(0, at), ...back, ...state.queue.slice(at)] }, { explicitEnd: end + back.length }); } return 'applied'; }
       case 'setRepeat': change({}, { repeat: command.repeat as 'off' | 'all' | 'one' }); return 'applied';
       case 'setContinuation': change({}, { keepPlaying: command.keepPlaying as boolean }); return 'applied';
       case 'transfer': change({ playing: true }, command.target ? { output: { clientId: 'phone', connectionId: 'phone-1' } } : mine); return 'applied';

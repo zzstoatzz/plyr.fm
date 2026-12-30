@@ -1,6 +1,6 @@
 import type { Track } from './api.ts';
 import type { QueueMutation } from './queue-mutation.ts';
-import type { QueueState } from './queue-state.ts';
+import { isQueueSource, type QueueState } from './queue-state.ts';
 import { canonicalId } from './record-ids.ts';
 
 export interface QueueCheckpoint {
@@ -74,7 +74,8 @@ export function queueCheckpoint(value: unknown, owner: string): QueueCheckpoint 
     if (!object(entry) || typeof entry.key !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(entry.key) || keys.has(entry.key) || !track(entry.track)) return null;
     keys.add(entry.key);
     // a checkpoint saved before short ids holds the long one
-    parsed.push({ key: entry.key, track: { ...cachedTrack(entry.track), id: canonicalId(entry.track.id) } });
+    parsed.push({ key: entry.key, track: { ...cachedTrack(entry.track), id: canonicalId(entry.track.id) },
+      ...(isQueueSource(entry.from) ? { from: { id: entry.from.id, label: entry.from.label } } : {}) });
   }
   let tail: QueueCheckpoint['state']['tail'];
   if (value.state.tail !== undefined) {

@@ -1,6 +1,7 @@
 import { sayFailure } from './plain-error.ts';
 import type { Listen } from './listening-session.ts';
 import type { DurableQueueEdit } from './queue-mutation.ts';
+import { isQueueSource, type QueueSource } from './queue-state.ts';
 import { canonicalId } from './record-ids.ts';
 export interface JamTrack {
   id: string;
@@ -8,6 +9,8 @@ export interface JamTrack {
   cid: string;
   durationMs: number;
   key?: string;
+  /** On an account's own queue: what it was queued with. Older coordinators never say. */
+  from?: QueueSource;
 }
 
 export interface PersonalQueueState {
@@ -109,7 +112,7 @@ export function isJamState(value: unknown): value is JamState {
   if (personal && !isPersonalQueue(value.personal, value.queue.length)) return false;
   const keys = new Set<string>();
   return value.queue.every(track => record(track) && typeof track.id === 'string' && typeof track.uri === 'string'
-    && typeof track.cid === 'string' && typeof track.durationMs === 'number' && Number.isSafeInteger(track.durationMs) && track.durationMs >= (personal ? 0 : 1) && track.durationMs <= 86_400_000 && (!personal ||
+    && typeof track.cid === 'string' && typeof track.durationMs === 'number' && Number.isSafeInteger(track.durationMs) && track.durationMs >= (personal ? 0 : 1) && track.durationMs <= 86_400_000 && (track.from === undefined || track.from === null || isQueueSource(track.from)) && (!personal ||
       typeof track.key === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(track.key) && !keys.has(track.key) && !!keys.add(track.key)));
 }
 

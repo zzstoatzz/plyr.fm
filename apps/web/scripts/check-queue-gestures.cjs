@@ -146,7 +146,7 @@ async function sections(browser, origin) {
   const rows = page.getByTestId('home-track-row');
   await rows.nth(0).getByTestId('track-play-control').click();
   const queued = page.locator('li.upcoming');
-  const label = page.locator('section[aria-labelledby="queue-continuation"] .queue-head');
+  const label = page.locator('section[aria-labelledby="queue-keep"] .queue-head');
   // leaving before the click has started anything would leave with no queue to restore
   await page.getByTestId('player-dock').getByRole('button', { name: 'Open now playing' }).waitFor();
   await page.goto(origin + '/queue');
@@ -174,7 +174,7 @@ async function sections(browser, origin) {
   }
   const order = async () => (await titles(queued)).slice(0, 4);
   const overlaps = async () => page.evaluate(() => {
-    const head = document.querySelector('section[aria-labelledby="queue-continuation"] .queue-head').getBoundingClientRect();
+    const head = document.querySelector('section[aria-labelledby="queue-keep"] .queue-head').getBoundingClientRect();
     return [...document.querySelectorAll('li.upcoming')].filter(row => { const box = row.getBoundingClientRect(); return box.bottom > head.top + 1 && box.top < head.bottom - 1; }).map(row => row.querySelector('.labels a').textContent);
   });
 
@@ -200,6 +200,77 @@ async function sections(browser, origin) {
     assert.ok(lifted.y > last.y && lifted.y <= last.y + 16, `a pick gives a little past its last place, never into keep playing (${lifted.y} vs ${last.y})`);
   });
   assert.deepEqual(await order(), [before[1], before[0], before[2], before[3]]);
+  await context.close();
+}
+
+// each piece of the queue has its name and its own clear; clearing one leaves the rest and what's playing alone, and undo brings it back
+async function pieces(browser, origin, phone) {
+  const { context, page, errors } = await setup(browser, phone ? 390 : 1280, phone ? 844 : 900, { phone, scheme: phone ? 'dark' : 'light' });
+  const shot = name => process.env.PIECES_SHOTS ? page.screenshot({ path: `${process.env.PIECES_SHOTS}/${phone ? 390 : 1280}-${name}.png` }) : undefined;
+  await page.goto(`${origin}/u/${tracks[0].artist.did}`);
+  await page.getByRole('button', { name: /^play /i }).first().click();
+  await page.getByTestId('player-dock').getByRole('button', { name: 'Open now playing' }).waitFor();
+  await page.goto(`${origin}/playlist/fixture`);
+  await page.getByRole('button', { name: 'Add Fixture playlist to queue' }).click();
+  await page.getByText('queued Fixture playlist', { exact: true }).waitFor();
+  await page.goto(origin);
+  await page.getByTestId('home-track-row').nth(4).getByRole('button', { name: /add .* to queue/i }).click();
+  await page.goto(`${origin}/queue`);
+  const queue = page.getByRole('region', { name: 'Queue', exact: true });
+  const heads = () => queue.locator('.queue-head[data-at]').evaluateAll(nodes => nodes.map(node => `${node.querySelector('h2, strong').textContent} ${node.querySelector('.count')?.textContent ?? ''}`.trim()));
+  const is = async (wanted, why) => { for (let wait = 0; String(await heads()) !== String(wanted) && wait < 40; wait++) await page.waitForTimeout(50); assert.deepEqual(await heads(), wanted, why); await settled(page); };
+  const rows = () => titles(queue.locator('li.upcoming'));
+  const clear = name => queue.getByRole('button', { name: `clear ${name}`, exact: true });
+  const undo = async count => { const said = page.getByTestId('toast').filter({ hasText: count }); assert.match(await said.innerText(), /undo$/, 'undo is not drawn as a way to another page'); await shot(`cleared-${count.split(' ').at(-1)}`); await said.getByRole('button').click(); await said.waitFor({ state: 'detached' }); };
+  await queue.getByRole('button', { name: 'got it' }).click();
+  await queue.getByRole('button', { name: /^show \d+ more/ }).click();
+  const whole = ['from Fixture playlist 3', 'your songs 1', 'from replyomatic 8'];
+  await is(whole, 'each piece says what it came from');
+  assert.equal(await queue.getByRole('button', { name: 'clear your queued tracks' }).count(), 0, 'no trash for all of it');
+  await shot('pieces');
+  const before = await rows(), playing = await queue.locator('.hero-title').textContent();
+  for (const [name, words, left] of [['from Fixture playlist', 'cleared 3 from Fixture playlist', whole.slice(1)], ['your songs', 'cleared 1 from your songs', [whole[0], whole[2]]], ['from replyomatic', 'cleared 8 from replyomatic', whole.slice(0, 2)]]) {
+    const box = await clear(name).boundingBox();
+    assert.ok(box.height >= 44 && box.width >= 44, `clear is big enough to press (${box.width} by ${box.height})`);
+    await clear(name).click();
+    await is(left, `only ${name} is cleared`);
+    assert.equal(await queue.locator('.hero-title').textContent(), playing);
+    await undo(words);
+    await is(whole, `undo brings ${name} back`);
+    assert.deepEqual(await rows(), before, 'in the same places');
+  }
+  // a song dragged out of its album over another heading is one of your songs
+  if (!phone) {
+    const from = await queue.locator('li.upcoming').nth(5).locator('.drag-handle').boundingBox(), to = await queue.locator('#queue-continuation-head').boundingBox();
+    const x = from.x + from.width / 2;
+    await page.mouse.move(x, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, to.y, { steps: 10 });
+    await page.waitForTimeout(400);
+    await shot('drag');
+    await page.mouse.up();
+    await is([whole[0], 'your songs 2', 'from replyomatic 7'], 'a song that leaves its list is yours');
+    // the keyboard goes on to the next clear
+    await clear('from Fixture playlist').focus();
+    await page.keyboard.press('Enter');
+    await is(['your songs 2', 'from replyomatic 7']);
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'clear your songs');
+  }
+  // keep playing is a switch: on, it follows the list; off, its songs go
+  for (const name of phone ? ['from Fixture playlist', 'your songs', 'from replyomatic'] : ['your songs', 'from replyomatic']) await clear(name).click();
+  const keep = queue.getByRole('switch', { name: 'keep playing' });
+  assert.equal(await keep.isChecked(), false);
+  await is([]);
+  await shot('empty');
+  await keep.click();
+  await queue.locator('section[aria-labelledby="queue-keep"] li.upcoming').first().waitFor();
+  await settled(page);
+  await shot('keep-playing');
+  assert.equal(await keep.isChecked(), true);
+  await keep.click();
+  await queue.locator('li.upcoming').first().waitFor({ state: 'detached' });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(errors, []);
   await context.close();
 }
 
@@ -235,6 +306,8 @@ async function shuffle(browser, origin) {
   console.log('phone: queued toast opens the queue, handle drag, hold-and-drag and swipe removal passed');
   await sections(browser, origin);
   console.log('phone: rows cross the keep playing label without covering it and land where the drag showed');
+  await Promise.all([pieces(browser, origin, true), pieces(browser, origin, false)]);
+  console.log('phone + desktop: each piece of the queue clears by itself and comes back whole, and keep playing is a switch');
   await shuffle(browser, origin);
   console.log('desktop: shuffle reaches the rest of an album or artist page');
   await desktop(browser, origin);

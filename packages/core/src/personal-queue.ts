@@ -10,10 +10,10 @@ import { recordPlayback } from './playback-diagnostics.ts';
 const EDIT_INTERVAL_MS = 50;
 
 export type Reference = JamTrack & { key: string };
-export function queueReference(track: Track, key: string): Reference {
+export function queueReference(track: Track, key: string, from?: queue.QueueSource): Reference {
   if (isPrivateTrack(track)) throw new PlainError('private tracks stay in the private queue.');
   if (!track.record.cid) throw new PlainError('this track is unavailable');
-  return { id: track.id, uri: track.record.uri, cid: track.record.cid, key, durationMs: Math.round((track.metadata.duration_seconds ?? 0) * 1000) };
+  return { id: track.id, uri: track.record.uri, cid: track.record.cid, key, durationMs: Math.round((track.metadata.duration_seconds ?? 0) * 1000), ...(from ? { from } : {}) };
 }
 
 export interface PersonalQueueOptions {
@@ -205,7 +205,7 @@ export class PersonalQueue {
 
   seed() {
     const state = this.state;
-    return { queue: state.entries.map(entry => queueReference(entry.track, entry.key)), index: Math.max(0, state.index),
+    return { queue: state.entries.map(entry => queueReference(entry.track, entry.key, entry.from)), index: Math.max(0, state.index),
       playing: false, positionMs: Math.round((this.checkpoint?.position ?? 0) * 1000),
       personal: { explicitEnd: queue.explicitEnd(state), tailKind: state.tail?.kind ?? null, label: state.tail?.label ?? null,
         repeat: this.checkpoint?.repeat ?? 'off', keepPlaying: this.checkpoint?.keepPlaying ?? true, cursor: null } };
@@ -265,7 +265,7 @@ export class PersonalQueue {
   }
 
   private canAdd(intents: DurableQueueEdit[]) {
-    const additions = intents.filter(intent => intent.action === 'enqueue').length;
+    const additions = intents.reduce((count, intent) => count + (intent.action === 'enqueue' ? 1 : intent.action === 'restoreEntries' ? intent.queue.length : 0), 0);
     const occupied = this.state.entries.length - Math.max(0, this.state.index);
     if (additions && additions > queue.MAX_QUEUE_TRACKS - occupied) {
       this.options.error('there is not enough room in your queue. remove tracks and try again.');
@@ -399,8 +399,10 @@ export class PersonalQueue {
 
   private reduce(state: queue.QueueState<Track>, intent: DurableQueueEdit): queue.QueueState<Track> {
     switch (intent.action) {
-      case 'enqueue': { const track = this.cache.get(intent.entry.id); return track ? queue.enqueue(state, { key: intent.entry.key, track }) : state; }
+      case 'enqueue': { const track = this.cache.get(intent.entry.id); return track ? queue.enqueue(state, { key: intent.entry.key, track, ...(intent.entry.from ? { from: intent.entry.from } : {}) }) : state; }
       case 'removeEntry': return queue.removeEntry(state, state.entries.findIndex(entry => entry.key === intent.entryKey));
+      case 'removeEntries': return queue.removeEntries(state, new Set(intent.entryKeys));
+      case 'restoreEntries': return queue.restoreEntries(state, intent.queue.flatMap(ref => { const track = this.cache.get(ref.id); return track ? [{ key: ref.key, track }] : []; }), intent);
       case 'moveEntry': {
         const from = state.entries.findIndex(entry => entry.key === intent.entryKey);
         let to = intent.beforeKey ? state.entries.findIndex(entry => entry.key === intent.beforeKey) : state.entries.length;
@@ -438,14 +440,14 @@ export class PersonalQueue {
       const track = this.cache.get(ref.id);
       if (track && track.metadata.duration_seconds === null && ref.durationMs > 0) this.cache.set(ref.id, { ...track, metadata: { ...track.metadata, duration_seconds: ref.durationMs / 1000 } });
     }
-    let state: queue.QueueState<Track> = { entries: wire.queue.map(ref => ({ key: ref.key!, track: this.cache.get(ref.id) ?? this.standIn(ref) })),
+    let state: queue.QueueState<Track> = { entries: wire.queue.map(ref => ({ key: ref.key!, track: this.cache.get(ref.id) ?? this.standIn(ref), ...(ref.from ? { from: ref.from } : {}) })),
       index: wire.queue.length ? wire.index : -1, ...(personal.tailKind ? { tail: { from: personal.explicitEnd, kind: personal.tailKind, label: personal.label ?? 'keep playing' } } : {}) };
     for (const mutation of this.mutations) state = this.reduce(state, mutation.intent);
     const chosen = this.chosen ? state.entries.findIndex(entry => entry.key === this.chosen) : -1;
     if (chosen >= 0) state = { ...state, index: chosen };
     const previous = this.state;
     const same = previous.index === state.index && previous.entries.length === state.entries.length
-      && previous.entries.every((entry, at) => entry.key === state.entries[at].key && entry.track === state.entries[at].track)
+      && previous.entries.every((entry, at) => entry.key === state.entries[at].key && entry.track === state.entries[at].track && entry.from?.id === state.entries[at].from?.id)
       && previous.tail?.from === state.tail?.from && previous.tail?.kind === state.tail?.kind && previous.tail?.label === state.tail?.label;
     if (!same) { this.state = state; this.options.changed(state); }
   }

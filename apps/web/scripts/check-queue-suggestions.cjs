@@ -89,10 +89,10 @@ async function keepPlaying(browser) {
     await page.getByRole('article').getByRole('button', { name: 'Play', exact: true }).click();
     await page.getByTestId('player-dock').waitFor();
     await page.goto(origin + '/queue');
-    const continuation = page.locator('section[aria-labelledby="queue-continuation"]');
+    const continuation = page.locator('section[aria-labelledby="queue-keep"]');
     await continuation.getByRole('heading', { name: 'keep playing' }).waitFor();
-    // no empty "up next" sits above keep playing, and a long keep playing shows a few rows until asked
-    assert.equal(await page.locator('section[aria-labelledby="queue-picks"]').count(), 0, 'no empty up next section');
+    // no empty "your songs" sits above keep playing, and a long keep playing shows a few rows until asked
+    assert.equal(await page.locator('section[aria-labelledby="queue-picks"]').count(), 0, 'no empty heading');
     const more = continuation.getByRole('button', { name: /^show \d+ more/ });
     if (await more.count()) {
       assert.equal(await continuation.locator('li.upcoming').count(), 5, 'keep playing shows five rows at first');
