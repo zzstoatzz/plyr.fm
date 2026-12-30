@@ -72,9 +72,11 @@
 			const url = new URL(page.url);
 			const slug = page.params.room;
 			const agent = account.agent;
+			// a link alone never starts a host's jam again, but one that's on is theirs to come back to
+			const back = player.jamElsewhere?.key === room?.key;
 			url.searchParams.delete('join');
 			void goto(url, { replaceState: true, keepFocus: true, noScroll: true }).then(() => {
-				if (page.params.room === slug && account.agent === agent && !host && !currentJam) void enter();
+				if (page.params.room === slug && account.agent === agent && (!host || back) && !currentJam) void enter();
 			}, () => {});
 		});
 	});

@@ -2,7 +2,7 @@ import { sayFailure } from './plain-error.ts';
 import type { Page, Track } from './api.ts';
 import { catalogRevision, subscribeCatalogChanges } from './catalog/changes.ts';
 import { EarlyIntents } from './early-intents.ts';
-import { jamPosition, type JamConnectionOptions, type JamState, type PersonalDevice, type PlaybackIntent } from './jam-connection.ts';
+import { jamPosition, type AccountJam, type JamConnectionOptions, type JamState, type PersonalDevice, type PlaybackIntent } from './jam-connection.ts';
 import { isListen, type Listen } from './listening-session.ts';
 import { PersonalQueue, queueReference } from './personal-queue.ts';
 import { recordPlayback } from './playback-diagnostics.ts';
@@ -73,6 +73,8 @@ interface Snapshot {
   elsewhere?: { clientId: string; label: string; playing: boolean };
   /** Every open device of the account, this one included, for the "play on" list. */
   devices: PersonalDevice[];
+  /** The jam the account is in, on this device or another. */
+  jam?: AccountJam;
   restoredPosition?: number;
   queueError?: string;
   waiting: boolean;
@@ -215,6 +217,7 @@ export function createPersonalPlayback(options: Options) {
     update('outputElsewhere', false);
     update('elsewhere', undefined);
     update('devices', []);
+    update('jam', undefined);
     opening = ''; ahead = undefined; sought = undefined; steered = undefined; arriving = ''; deferred = undefined; update('restoredPosition', earlyDrag); update('keepPlaying', undefined);
     let skipped = ''; const skip = (reason: string) => { if (reason !== skipped) recordPlayback('queue apply skipped', { reason }); skipped = reason; };
 
@@ -377,6 +380,7 @@ export function createPersonalPlayback(options: Options) {
           update('restoredPosition', position);
         } else if (checkpoint && !adopting && !playback().ready && awaited(current)) update('restoredPosition', checkpoint.position); // the queue's first answer has the last word
       },
+      jam: jam => { if (!stale()) update('jam', jam); },
       connected: async wire => {
         update('queueError', undefined);
         const went = !!ahead;
@@ -1111,6 +1115,6 @@ export function createPersonalPlayback(options: Options) {
     clear: () => edit({ action: 'clearPicks' }),
     shuffle: () => { const current = session; if (current && queue.canShuffle(current.state)) edit({ action: 'shufflePicks', queue: queue.shuffleChosen(current.state).entries.slice(current.state.index + 1, queue.chosenEnd(current.state)).map(entry => queueReference(entry.track, entry.key)) }); },
     setRepeat: (repeat: QueueCheckpoint['repeat']) => { playback().setRepeat(repeat); edit({ action: 'setRepeat', repeat }); },
-    suspend, restore, goOn, playAmong, brokeOff,
+    leaveJam: () => session?.leaveJam(), suspend, restore, goOn, playAmong, brokeOff,
   };
 }

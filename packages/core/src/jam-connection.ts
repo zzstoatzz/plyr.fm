@@ -60,6 +60,8 @@ export type PlaybackIntent = JamIntent | PersonalQueueIntent;
 export type Pending = PlaybackIntent & { id: string; epoch: string; expectedRevision: number; occurrence: number; expectedOutput?: string | null };
 /** `people` are DIDs, and names the first 50 of `count`. `away` are those of them whose app isn't connected right now, like a phone that's asleep. */
 export interface JamPeople { people: string[]; count: number; away?: string[]; look?: JamLook }
+/** The jam an account is in, on whichever of its devices, and who is there. */
+export interface AccountJam extends JamPeople { host: string; key: string }
 /** How many have their app connected, so could be hearing it now. */
 export const listening = (here: JamPeople) => here.count - (here.away?.length ?? 0);
 /** How a jam's page draws its people. The host picks for everyone. */
@@ -147,6 +149,8 @@ export interface JamConnectionOptions {
   onPhase: (phase: JamPhase) => void;
   /** Everyone in the jam, in the order they came in. Older coordinators never say. */
   onPeople?: (people: JamPeople) => void;
+  /** On an account's own connection: the jam it is in, on this device or another. Older coordinators never say. */
+  onJam?: (jam: AccountJam | undefined) => void;
   /** The socket's close code and reason, and whether it opened first; for diagnostics. */
   onClose?: (code: number, reason: string, opened: boolean) => void;
   onError: (message: string) => void;
@@ -236,6 +240,13 @@ export class JamConnection {
             if (names(people) && Number.isSafeInteger(count)) this.options.onPeople?.({ people, count: count as number, ...(names(away) ? { away } : {}), ...(look === 'faces' || look === 'marbles' ? { look } : {}) });
             return;
           }
+          if (message.type === 'jam') {
+            const { jam } = message;
+            if (jam === null) this.options.onJam?.(undefined);
+            else if (record(jam) && typeof jam.host === 'string' && typeof jam.key === 'string' && names(jam.people) && Number.isSafeInteger(jam.count))
+              this.options.onJam?.({ host: jam.host, key: jam.key, people: jam.people, count: jam.count as number, ...(names(jam.away) ? { away: jam.away } : {}) });
+            return;
+          }
           if (typeof message.serverTimeMs === 'number') this.clock.observe(message.serverTimeMs);
           if (isJamState(message.state)) {
             // a queue saved before short track ids still names tracks by the long form
@@ -289,6 +300,11 @@ export class JamConnection {
     if (this.closed || this.socket?.readyState !== 1) return false;
     this.socket.send(JSON.stringify({ type: 'look', look }));
     return true;
+  }
+
+  /** On an account's own connection: takes the account out of the jam it left without saying so. */
+  leaveJam() {
+    if (!this.closed && this.socket?.readyState === 1) this.socket.send(JSON.stringify({ type: 'leave' }));
   }
 
   editQueue(edit: JamQueueEdit): boolean {

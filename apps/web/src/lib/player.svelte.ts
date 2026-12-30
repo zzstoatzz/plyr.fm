@@ -100,6 +100,20 @@ class Player {
 	/** Whether the player's own play button shows pause: on air, or a press still starting, which a second press stops. */
 	get showsPause() { return this.liveStation ? this.liveListening : this.playingAnywhere || this.starting; }
 	get devices() { return this.localMode || this.#embedded ? [] : this.snapshot.devices; }
+	/** A jam left or waved off here, not offered again on this page */
+	#pastJam = $state('');
+	/** The jam this account is in on another device, or was in here before the page reloaded. */
+	get jamElsewhere() {
+		const jam = this.localMode || this.#embedded ? undefined : this.snapshot.jam;
+		return jam && jam.host + '~' + jam.key !== this.#pastJam ? jam : undefined;
+	}
+	/** Stops offering that jam, and leaves it for good when none of the account's devices has it open. */
+	waveOffJam() {
+		const jam = this.jamElsewhere, did = auth.getAuth().did;
+		if (!jam) return;
+		if (did && jam.away?.includes(did)) this.#model.leaveJam();
+		this.#pastJam = jam.host + '~' + jam.key;
+	}
 	get clientId() { return this.#model.clientId; }
 	/** The open device that makes the sound, this one included. */
 	get holder() { const personal = this.localMode || this.#embedded ? undefined : this.snapshot.remote?.personal; return personal && !personal.disconnected ? personal.output?.clientId : undefined; }
@@ -434,11 +448,13 @@ class Player {
 		this.repeat = 'off';
 		this.#startAt = undefined;
 		if (!keepSound) this.#dropMedia();
+		this.#pastJam = '';
 		this.#jam.join({ ...room, admit });
 	}
 
 	leaveJam() {
 		if (!this.jam) return;
+		this.#pastJam = this.jam.host + '~' + this.jam.key;
 		this.#jam?.leave(false);
 		this.#leaveLocalMode();
 	}

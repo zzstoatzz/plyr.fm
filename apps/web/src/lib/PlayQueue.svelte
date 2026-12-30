@@ -4,6 +4,10 @@
 	import { resolve } from '$app/paths';
 	import { auth } from './auth';
 	import JamButton from './jam/JamButton.svelte';
+	import FaceStack from './jam/FaceStack.svelte';
+	import { faces, lookUp } from './account/faces.svelte';
+	import { jamRoomPath } from './jam-room';
+	import { addedBy, jamPeople } from '@plyr/next-core/jam-words';
 	import { player } from './player.svelte';
 	import { artistName, clock, trackHref } from './tracks';
 	import { trackArtwork } from '@plyr/next-core/artwork';
@@ -19,6 +23,11 @@
 	const reorderHint = oneTimeHint('queue.reorder');
 	let account = $state.raw(auth.getAuth());
 	onMount(() => auth.subscribe(() => { account = auth.getAuth(); }));
+	// in a jam the queue is everyone's: who's here on top, and who added each track beside it
+	const jam = $derived(player.jam);
+	const whose = (did: string) => did === account.did ? 'you' : faces[did]?.name ?? 'someone';
+	const adders = $derived(jam?.state && jam.state.queue.length === player.queue.length ? jam.state.queue.map(track => addedBy(track.key)) : []);
+	$effect(() => { for (const did of new Set([...jam?.here?.people ?? [], ...adders])) if (did) lookUp(did); });
 	const deviceQueue = $derived(account.did && !account.accountSync && !player.privateMode && !player.jam && !player.liveStation);
 	const start = $derived(player.index + 1);
 	const queueState = $derived(player.snapshot.state);
@@ -304,8 +313,8 @@
 	<header>
 		<h1>queue</h1>
 		<div class="actions">
-			{#if player.jam || player.current && player.canEditPublicQueue}
-				<JamButton size={18} />
+			{#if jam || player.current && player.canEditPublicQueue}
+				<JamButton size={18} toStart />
 			{/if}
 			{#if player.current && !player.liveStation}
 				{#if player.canShuffle}<button class="icon-button" type="button" aria-label="shuffle up next" title="shuffle up next" onclick={() => player.shuffle()}><Icon name="shuffle" size={18} /></button>{/if}
@@ -316,6 +325,16 @@
 			{#if close}<button class="icon-button" type="button" aria-label="Close queue" onclick={close}><Icon name="close" size={18} /></button>{/if}
 		</div>
 	</header>
+	{#if jam}
+		{@const people = jam.here?.people ?? [jam.host]}
+		{@const count = jam.here?.count ?? people.length}
+		<a class="jam" href={jamRoomPath(jam.host, jam.key)}>
+			<FaceStack {people} away={jam.here?.away} size={2.1} most={5} />
+			<span class="labels"><strong>{jam.host === account.did ? 'your jam' : `${whose(jam.host)}’s jam`}</strong>
+				<span class="subtle truncate">{jamPeople(people.map(whose), count)}</span></span>
+			<span class="on"><Icon name="down" size={18} /></span>
+		</a>
+	{/if}
 	{#if player.liveStation}
 		<p class="state">you’re tuned to {player.liveStation.label} radio.</p>
 		<button class="text-button" onclick={() => player.stopRadio()}>leave radio</button>
@@ -331,6 +350,7 @@
 				<h2 id="queue-current">{#if nowPlaying}<PlayingWave />{/if}now playing</h2>
 				<a class="hero-title" href={trackHref(now)}>{now.metadata.title}</a>
 				<a class="hero-artist truncate" href={resolve('/(app)/u/[actor]', { actor: now.artist.did })}>{artistName(now)}</a>
+				{#if adders[player.index]}<span class="by"><FaceStack people={[adders[player.index]!]} size={1.15} />{whose(adders[player.index]!)} added this</span>{/if}
 			</div>
 		</section>
 		{#if nothingNext && player.canEditPublicQueue && !player.jam}
@@ -406,7 +426,8 @@
 			<a class="truncate" href={trackHref(track)}>{track.metadata.title}</a>
 			<span class="subtle truncate">{artistName(track)}</span>
 		</div>
-		<span class="subtle time">{clock(track.metadata.duration_seconds)}</span>
+		{#if adders[index]}<span class="by subtle" role="img" aria-label="{whose(adders[index]!)} added this" title="{whose(adders[index]!)} added this"><span class="truncate">{whose(adders[index]!)}</span><FaceStack people={[adders[index]!]} size={1.4} /></span>
+		{:else}<span class="subtle time">{clock(track.metadata.duration_seconds)}</span>{/if}
 		<div class="actions">
 			<span class="drag-handle" aria-hidden="true" onpointerdown={event => { event.stopPropagation(); pressStart(event, index, true); }}>⠿</span>
 			<button class="icon-button move" type="button" aria-label={promote ? `Move ${track.metadata.title} into up next` : `Move ${track.metadata.title} up`} title={promote ? 'move into up next' : 'move up'} disabled={index === start} onclick={event => moveUp(index, event.currentTarget)}><Icon name="down" size={16} /></button>
@@ -415,6 +436,10 @@
 {/snippet}
 
 <style>
+	.jam { display: flex; align-items: center; gap: 0.8rem; min-width: 0; padding: 0.7rem 0.8rem; border-radius: 0.9rem; background: color-mix(in srgb, var(--accent) 14%, transparent); --ring: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+	.on { display: grid; rotate: -90deg; color: var(--muted); }
+	.by { display: flex; align-items: center; gap: 0.4rem; min-width: 0; font-size: var(--t-12-8); }
+	.row .by { flex: 0 1 auto; max-width: 6.5rem; }
 	.queue { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; container-type: inline-size; }
 	.wash { position: absolute; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
 	.wash::before { content: ''; position: absolute; inset: -15%; background: var(--wash) center / cover; filter: blur(64px) saturate(1.1); opacity: 0.32;
