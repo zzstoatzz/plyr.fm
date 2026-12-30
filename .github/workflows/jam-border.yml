@@ -18,12 +18,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: dark, os: macos-26, ios: 26, dark: "1", tests: "test01Colors test02Press" }
-          - { part: light, os: macos-26, ios: 26, tests: "test01Colors" }
-          - { part: largest, os: macos-26, ios: 26, dark: "1", size: accessibility-extra-extra-extra-large, tests: "test03Full" }
-          - { part: full, os: macos-26, ios: 26, dark: "1", tests: "test03Full" }
-          - { part: older, os: macos-15, ios: 18, dark: "1", device: iPhone 16 Pro, tests: "test03Full" }
-    runs-on: ${{ matrix.os }}
+          - { part: new, patch: final.patch, commit: "b036ed12186d9f53e29713cfac265c62c48994bc", looks: "accent.ff3b30,accent.ff3b30_nohalo.1,accent.ff3b30_none.1" }
+          - { part: old, patch: lab.patch, commit: 897ae9935d5bc29fb26e035734e3debace02077a, looks: "border.0_accent.ff3b30,border.1_accent.ff3b30" }
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -38,15 +35,15 @@ jobs:
           key: iphone-shell-${{ env.SHELL_COMMIT }}-1
           fail-on-cache-miss: true
       - name: put this version's JavaScript in
-        run: PATCH=final.patch ./jam-border/js.sh "$APP_COMMIT" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/look.app"
+        run: PATCH=${{ matrix.patch }} ./jam-border/js.sh "${{ matrix.commit }}" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/look.app"
       - name: build the tests
         run: |
           brew install -q xcodegen
           (cd jam-border/uitests && xcodegen)
           xcodebuild build-for-testing -quiet -project jam-border/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
       - name: shoot
-        env: { DARK: "${{ matrix.dark }}", SIZE: "${{ matrix.size }}", IOS: "${{ matrix.ios }}", DEVICE: "${{ matrix.device }}" }
-        run: ./jam-border/drive.sh ${{ matrix.part }} "$RUNNER_TEMP/look.app" ${{ matrix.tests }}
+        env: { DARK: "1", LOOKS: "${{ matrix.looks }}" }
+        run: ./jam-border/drive.sh ${{ matrix.part }} "$RUNNER_TEMP/look.app" test02Press
       - if: always()
         uses: actions/upload-artifact@v4
         with:

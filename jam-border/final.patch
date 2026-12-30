@@ -36,7 +36,7 @@ index e3d6e79f..eb4b71aa 100644
    /** Called once the image is fully visible, or once every rendition failed and the placeholder shows. */
    onSettle?: () => void;
 diff --git a/apps/ios/src/GlassTabBar.tsx b/apps/ios/src/GlassTabBar.tsx
-index fb5af4c1..a27a5110 100644
+index fb5af4c1..e8e8d71b 100644
 --- a/apps/ios/src/GlassTabBar.tsx
 +++ b/apps/ios/src/GlassTabBar.tsx
 @@ -10,7 +10,8 @@ import { trackArtwork } from '@plyr/next-core/artwork';
@@ -67,6 +67,31 @@ index fb5af4c1..a27a5110 100644
  
    const drawings = useWornPack()?.icons;
    const drawn = (job: SwappableIcon) => drawings?.[job] && { picture: drawings[job].src, tinted: !!drawings[job].shape };
+@@ -128,13 +131,14 @@ function TuckingPlayer({ tuck, tucked, wide, below }: { tuck: SharedValue<number
+         <ProgressRing inset={jamming ? 3 : 2} />
+       </Pressable>
+     </Reanimated.View>
+-    {jamming && <JamGlow />}
++    {jamming && !knobs.none && <JamGlow />}
+   </Glass>;
+ }
+ 
+ /** In a jam the player glows, wherever you are in the app. It sits on the glass so it stretches with it under a finger, and the line covers the glass's own edge: beside it, a dark sliver shows. */
+ function JamGlow() {
+   const theme = useAppearance();
++  const knobs = useKnobs();
+   const breath = useSharedValue(1);
+   useEffect(() => {
+     if (theme.reduceMotion) { breath.value = 1; return; }
+@@ -143,7 +147,7 @@ function JamGlow() {
+   }, [breath, theme.reduceMotion]);
+   const glow = useAnimatedStyle(() => ({ opacity: breath.value }));
+   return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+-    <Reanimated.View style={[StyleSheet.absoluteFill, { borderRadius: PLAYER / 2, boxShadow: `0px 0px 22px ${theme.accent}99` }, glow]} />
++    {!knobs.nohalo && <Reanimated.View style={[StyleSheet.absoluteFill, { borderRadius: PLAYER / 2, boxShadow: `0px 0px 22px ${theme.accent}99` }, glow]} />}
+     {/* only the light breathes: a see-through line would show the glass's edge under it */}
+     <View style={{ position: 'absolute', left: -LINE_OUT, right: -LINE_OUT, top: -LINE_OUT, bottom: -LINE_OUT, borderRadius: PLAYER / 2 + LINE_OUT, borderWidth: LINE_OUT + 1, borderColor: theme.accent }} />
+   </View>;
 diff --git a/apps/ios/src/PlayerBar.tsx b/apps/ios/src/PlayerBar.tsx
 index a1b79630..8e166209 100644
 --- a/apps/ios/src/PlayerBar.tsx

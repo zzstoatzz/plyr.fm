@@ -63,11 +63,16 @@ final class TryTests: XCTestCase {
   }
 
   func test02Press() {
-    ready(); look("accent.ff3b30", "before")
-    let spot = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 41, dy: 761))
-    spot.press(forDuration: 1.2, thenDragTo: spot.withOffset(CGVector(dx: 0, dy: -90)), withVelocity: .slow, thenHoldForDuration: 1)
-    sleep(2); shot("after")
-    app.swipeUp(); sleep(2); shot("scrolled-down"); app.swipeDown(); sleep(2); shot("scrolled-up")
+    ready()
+    for knobs in (ProcessInfo.processInfo.environment["LOOKS"] ?? "").split(separator: ",") {
+      for go in 1...2 {
+        look(String(knobs), "\(knobs)-\(go)")
+        let spot = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 41, dy: 761))
+        say("press \(knobs) \(go) at \(Date().timeIntervalSince1970)")
+        spot.press(forDuration: 1.2, thenDragTo: spot.withOffset(CGVector(dx: 0, dy: -90)), withVelocity: .slow, thenHoldForDuration: 1)
+        sleep(1)
+      }
+    }
   }
 
   func test03Full() {
