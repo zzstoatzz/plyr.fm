@@ -7,6 +7,21 @@
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="icon" href="/favicon.ico?v=2" sizes="48x48" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+		<script>
+			// Safari's own banner for the iPhone app. Safari only reads it while the head loads. It stays off pages
+			// inside another site and off sign-in, where leaving for the app would lose the sign-in. "open" lands on
+			// the same page when the app has it (the pages edge/app-links.js lists), else on home
+			(function (path) {
+				if (/^\/(login|oauth|embed|experiments)(\/|$)/.test(path)) return;
+				var banner = document.createElement('meta');
+				banner.name = 'apple-itunes-app';
+				banner.content = 'app-id=6820399998';
+				if (/^\/((track|album|playlist|u|jam|radio|icon-packs)\/.+|radio|atlas|stats|icon-packs)?\/?$/.test(path))
+					// a comma would end the address early
+					banner.content += ', app-argument=' + (location.origin + path + location.search).replace(/,/g, '%2C');
+				document.head.appendChild(banner);
+			})(location.pathname);
+		</script>
 		<!-- image hosts every screen draws from: covers (next's copies and older uploads) and avatars -->
 		<link rel="preconnect" href="https://media.plyr.fm" />
 		<link rel="preconnect" href="https://images.plyr.fm" />
