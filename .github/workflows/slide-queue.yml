@@ -15,7 +15,13 @@ env:
 jobs:
   try:
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: light, size: '', tests: test01Queue }
+          - { name: largest, size: accessibility-extra-extra-extra-large, tests: test04Tall }
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -49,15 +55,11 @@ jobs:
           brew install -q xcodegen
           (cd slide-queue/uitests && xcodegen)
           xcodebuild build-for-testing -quiet -project slide-queue/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
-      - if: always()
-        name: light
-        run: ./slide-queue/drive.sh light "$RUNNER_TEMP/plain.app" test01Queue
-      - if: always()
-        name: largest text
-        run: SIZE=accessibility-extra-extra-extra-large ./slide-queue/drive.sh largest "$RUNNER_TEMP/plain.app" test04Tall
+      - name: use it
+        run: SIZE=${{ matrix.size }} ./slide-queue/drive.sh ${{ matrix.name }} "$RUNNER_TEMP/plain.app" ${{ matrix.tests }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shots
+          name: ${{ matrix.name }}
           path: shots
           retention-days: 1
