@@ -215,6 +215,7 @@ async function pieces(browser, origin, phone) {
   await page.getByText('queued Fixture playlist', { exact: true }).waitFor();
   await page.goto(origin);
   await page.getByTestId('home-track-row').nth(4).getByRole('button', { name: /add .* to queue/i }).click();
+  await page.getByTestId('toast').filter({ hasText: 'queued' }).waitFor();
   await page.goto(`${origin}/queue`);
   const queue = page.getByRole('region', { name: 'Queue', exact: true });
   const heads = () => queue.locator('.queue-head[data-at]').evaluateAll(nodes => nodes.map(node => `${node.querySelector('h2, strong').textContent} ${node.querySelector('.count')?.textContent ?? ''}`.trim()));
@@ -256,17 +257,18 @@ async function pieces(browser, origin, phone) {
     await is(['your songs 2', 'from replyomatic 7']);
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'clear your songs');
   }
-  // keep playing is a switch: on, it follows the list; off, its songs go
+  // keep playing is a button beside shuffle: on, it follows the list; off, its songs go
   for (const name of phone ? ['from Fixture playlist', 'your songs', 'from replyomatic'] : ['your songs', 'from replyomatic']) await clear(name).click();
-  const keep = queue.getByRole('switch', { name: 'keep playing' });
-  assert.equal(await keep.isChecked(), false);
+  const keep = queue.getByRole('button', { name: 'keep playing', exact: true });
+  assert.equal(await keep.getAttribute('aria-pressed'), 'false');
   await is([]);
   await shot('empty');
   await keep.click();
   await queue.locator('section[aria-labelledby="queue-keep"] li.upcoming').first().waitFor();
   await settled(page);
   await shot('keep-playing');
-  assert.equal(await keep.isChecked(), true);
+  assert.equal(await keep.getAttribute('aria-pressed'), 'true');
+  await page.getByText('keeps playing when your queue ends').waitFor();
   await keep.click();
   await queue.locator('li.upcoming').first().waitFor({ state: 'detached' });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -307,7 +309,7 @@ async function shuffle(browser, origin) {
   await sections(browser, origin);
   console.log('phone: rows cross the keep playing label without covering it and land where the drag showed');
   await Promise.all([pieces(browser, origin, true), pieces(browser, origin, false)]);
-  console.log('phone + desktop: each piece of the queue clears by itself and comes back whole, and keep playing is a switch');
+  console.log('phone + desktop: each piece of the queue clears by itself and comes back whole, and keep playing is a button');
   await shuffle(browser, origin);
   console.log('desktop: shuffle reaches the rest of an album or artist page');
   await desktop(browser, origin);

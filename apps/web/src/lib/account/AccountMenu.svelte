@@ -211,7 +211,7 @@
 </div>
 
 <style>
-	.menu { display: flex; flex-direction: column; gap: 1px; }
+	.menu { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; display: flex; flex-direction: column; gap: 1px; }
 	.row { display: flex; align-items: center; gap: 0.7rem; width: 100%; min-height: 2.75rem; padding: 0.4rem 0.6rem; box-sizing: border-box; border: 0; border-radius: 0.6rem; background: none; color: var(--text); font: inherit; font-size: var(--t-14); text-align: start; text-decoration: none; cursor: pointer; }
 	:is(a, button).row:hover, .row.open { background: var(--hover); text-decoration: none; }
 	.row :global(svg) { flex: none; color: var(--muted); }

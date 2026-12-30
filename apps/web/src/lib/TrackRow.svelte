@@ -62,7 +62,7 @@
 
 <style>
 	/* two lines (title, artist) with the stats under them; the actions and length on the right */
-	.track { -webkit-touch-callout: none; position: relative; display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto 3rem; grid-template-areas: "cover name actions duration" "cover metrics actions duration"; align-items: center; align-content: center; column-gap: 0.75rem; min-height: 4.65rem; padding-inline: 0.75rem; margin-inline: -0.75rem; border-radius: 0.6rem; }
+	.track { position: relative; display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto 3rem; grid-template-areas: "cover name actions duration" "cover metrics actions duration"; align-items: center; align-content: center; column-gap: 0.75rem; min-height: 4.65rem; padding-inline: 0.75rem; margin-inline: -0.75rem; border-radius: 0.6rem; }
 	.playback { grid-area: cover; display: block; border: 0; border-radius: 0.42rem; padding: 0; background: transparent; }
 	.playback::after { content: ''; position: absolute; inset: 0; z-index: 1; }
 	.cover { position: relative; display: block; border-radius: inherit; overflow: hidden; }

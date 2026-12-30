@@ -111,7 +111,7 @@
       {/each}
     </ul>
     {#if failure}<p role="alert" class="problem">{failure}</p>{/if}
-    <p>only you see this list. restoring keeps the link, likes and comments, and the audio you had stays here.{#if kept.usedBytes && kept.roomBytes}{' '}the older versions of all your tracks take up {fileSize(kept.usedBytes)} of {fileSize(kept.roomBytes)}.{/if}</p>
+    <p>only you see this list. restoring keeps the link, likes and comments, and the audio you had stays here.{#if kept.usedBytes && kept.roomBytes}{' '}the older versions of all your tracks take up {fileSize(kept.usedBytes)} of {fileSize(kept.roomBytes)}. past that, the oldest go.{/if}</p>
   </Sheet>
   <audio bind:this={audio} preload="none" onplay={() => { playing = true; }} onpause={() => { playing = false; }} onended={() => { playing = false; }}></audio>
 {/if}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 
 import httpx
@@ -60,6 +61,11 @@ class Fake:
         self.tracks: dict[str, dict[str, Any]] = {}
         self.expire_next = False
         self.n = 0
+        self.blob_limit = 1 << 40
+        self.storage: dict[str, Any] = {}
+        self.parts: dict[int, bytes] = {}
+        self.fail_part_once = False
+        self.conversion_fails = False
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
@@ -81,6 +87,10 @@ class Fake:
             return self.appview(path.rsplit(".", 1)[-1], dict(url.params), request)
         if url.host == "pds.example":
             return self.pds(path.rsplit("/", 1)[-1], request)
+        if url.host == "jams.example":
+            return self.authorize(json.loads(request.content))
+        if url.host == "audio.example":
+            return self.store(request)
         if url.host == "cdn.example":
             return httpx.Response(200, content=b"ID3audio", headers={"content-type": "audio/mpeg"})
         return httpx.Response(404, json={"error": "NotFound"})
@@ -153,6 +163,47 @@ class Fake:
             )
         return httpx.Response(200, json=page([]))
 
+    def authorize(self, body: dict[str, Any]) -> httpx.Response:
+        self.storage = {**body, "state": "transferring"}
+        return httpx.Response(
+            200,
+            json={
+                "uploadUrl": f"https://audio.example/v1/uploads/{'a' * 64}/{body['uploadId']}",
+                "capability": "cap",
+                "expiresAt": (time.time() + 600) * 1000,
+            },
+        )
+
+    def store(self, request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer cap"
+        s, last = self.storage, request.url.path.rsplit("/", 1)[-1]
+        if request.method == "PUT":
+            if self.fail_part_once:
+                self.fail_part_once = False
+                return httpx.Response(503, json={"error": "Busy"})
+            self.parts[int(last)] = request.content
+            return httpx.Response(200, json={"number": int(last), "sha256": "0" * 64})
+        if request.method == "DELETE":
+            s["state"] = "cancelled"
+        elif last == "finish":
+            s["state"] = "processing"
+        elif last == "activate":
+            record = self.records[("fm.plyr.track", s["recordUri"].rsplit("/", 1)[1])]
+            assert record["downloadPolicy"] == "open"
+            s["state"] = "published"
+        elif request.method == "GET":
+            s["state"] = "processing" if self.conversion_fails else "complete"
+        body: dict[str, Any] = {
+            "state": s["state"],
+            "partSizeBytes": 10,
+            "partCount": -(-s["sizeBytes"] // 10),
+            "recoveryRequired": s["state"] == "processing" and self.conversion_fails,
+        }
+        if s["state"] in ("complete", "published"):
+            body["audioUrl"] = f"https://audio.example/media/{'a' * 64}/{s['uploadId']}"
+            body["rendition"] = {"duration": 2}
+        return httpx.Response(200, json=body)
+
     def pds(self, nsid: str, request: httpx.Request) -> httpx.Response:
         if nsid == "com.atproto.server.createSession":
             return httpx.Response(
@@ -163,7 +214,12 @@ class Fake:
         if self.expire_next:
             self.expire_next = False
             return httpx.Response(400, json={"error": "ExpiredToken", "message": "expired"})
+        if nsid == "com.atproto.server.getServiceAuth":
+            assert request.url.params["lxm"] == "fm.plyr.upload.authorize"
+            return httpx.Response(200, json={"token": "service"})
         if nsid == "com.atproto.repo.uploadBlob":
+            if len(request.content) > self.blob_limit:
+                return httpx.Response(413, json={"error": "BlobTooLarge"})
             return httpx.Response(
                 200,
                 json={

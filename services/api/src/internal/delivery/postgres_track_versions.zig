@@ -9,7 +9,7 @@ const std = @import("std");
 const pg = @import("pg");
 
 /// How much replaced audio an artist can keep across all their tracks, counted
-/// as they uploaded it. Nothing enforces it yet: apps show how much is in use.
+/// as they uploaded it. Past it the oldest go (`drop`).
 pub const room_bytes: i64 = 10 * 1024 * 1024 * 1024;
 
 pub const Version = struct {
@@ -60,6 +60,14 @@ pub const PostgresTrackVersions = struct {
         return .{ .versions = try versions.toOwnedSlice(allocator), .used_bytes = try used.get(i64, 0) };
     }
 
+    /// Takes versions past `room` off their artists' lists, those replaced longest
+    /// ago first. An artist's newest one stays whatever its size, and so do the
+    /// first plyr.fm's files. Returns how many went; their files follow a day
+    /// later (postgres_served_files_store.zig).
+    pub fn drop(self: PostgresTrackVersions, room: i64) !i64 {
+        return try self.pool.exec(drop_query, .{room}) orelse 0;
+    }
+
     /// Files whose size nobody asked about yet, or that weren't there an hour ago.
     pub fn unasked(self: PostgresTrackVersions, allocator: std.mem.Allocator, limit: u32) ![]const []const u8 {
         const conn = try self.pool.acquire();
@@ -86,11 +94,13 @@ fn copied(allocator: std.mem.Allocator, value: ?[]const u8) !?[]const u8 {
     return if (value) |text| try allocator.dupe(u8, text) else null;
 }
 
-/// A version (alias `v`) whose track is public and whose file is still there.
+/// A version (alias `v`) whose track is public and whose file is still there and
+/// known to be this account's: a list gives out addresses that play what it names.
 const there =
     \\JOIN plyr_index.track_records AS t ON t.record_uri = v.record_uri
     \\  AND NOT t.deleted AND t.audio_space IS NULL AND t.support_gate_type IS NULL
-    \\WHERE (v.replaced_at IS NULL OR (v.size_bytes IS NOT NULL OR v.asked_at IS NULL)
+    \\JOIN plyr_catalog.track_files AS own ON own.record_uri = v.record_uri AND own.file_key = v.file_key AND own.proven
+    \\WHERE (v.replaced_at IS NULL OR (v.dropped_at > v.replaced_at) IS NOT TRUE AND (v.size_bytes IS NOT NULL OR v.asked_at IS NULL)
     \\  AND NOT EXISTS (SELECT 1 FROM plyr_catalog.closed_files AS c WHERE c.file_key = v.file_key AND c.deleted_at IS NOT NULL))
 ;
 
@@ -109,6 +119,20 @@ const used_query =
     \\  SELECT DISTINCT v.file_key, v.size_bytes FROM plyr_catalog.track_versions AS v
 ++ "\n" ++ there ++ "\n" ++
     \\  AND v.owner_did = $1 AND v.replaced_at IS NOT NULL) AS kept
+;
+
+const drop_query =
+    \\WITH kept AS (
+    \\  SELECT v.owner_did, v.file_key, array_agg(v.id) AS ids, max(v.size_bytes) AS size,
+    \\    max(v.replaced_at) AS replaced_at, max(COALESCE(v.since, v.stored_at)) AS since
+    \\  FROM plyr_catalog.track_versions AS v
+++ "\n" ++ there ++ "\n" ++
+    \\  AND v.replaced_at IS NOT NULL GROUP BY v.owner_did, v.file_key
+    \\), filled AS (
+    \\  SELECT ids, file_key, sum(size) OVER newest AS used, row_number() OVER newest AS place FROM kept
+    \\  WINDOW newest AS (PARTITION BY owner_did ORDER BY replaced_at DESC, since DESC NULLS LAST, file_key ROWS UNBOUNDED PRECEDING))
+    \\UPDATE plyr_catalog.track_versions AS v SET dropped_at = clock_timestamp() FROM filled AS f
+    \\WHERE v.id = ANY (f.ids) AND f.used > $1 AND f.place > 1 AND f.file_key NOT LIKE 'old/%' AND v.replaced_at IS NOT NULL
 ;
 
 const unasked_query =
@@ -198,6 +222,12 @@ test "each audio a public track had is listed once, for its artist" {
     try f.write(old, null, null);
     try f.write(null, cid_a, null);
     _ = try pool.exec(@embedFile("migration_0095_track_versions"), .{});
+    // 0092's, which this has no use for
+    _ = try pool.exec("CREATE TABLE plyr_catalog.cover_files (record_uri text, file_key text, owner_did text)", .{});
+    _ = try pool.exec("CREATE FUNCTION plyr_catalog.cover_key(url text) RETURNS text LANGUAGE sql AS 'SELECT url'", .{});
+    _ = try pool.exec(@embedFile("migration_0096_own_files"), .{});
+    _ = try pool.exec(@embedFile("migration_0097_version_room"), .{});
+    _ = try pool.exec("ALTER TABLE plyr_catalog.track_files ALTER COLUMN proven SET DEFAULT TRUE", .{}); // all theirs until the end
     try std.testing.expectEqual(@as(usize, 2), (try f.versions.unasked(f.arena, 20)).len);
     try f.versions.learned("old/0123456789abcdef.mp3", .{ .size_bytes = 100, .media_type = "audio/mpeg", .stored_at_ms = 1000 });
     try f.versions.learned("audio/" ++ cid_a, .{ .size_bytes = 7, .media_type = "audio/other", .stored_at_ms = 2000 });
@@ -249,4 +279,44 @@ test "each audio a public track had is listed once, for its artist" {
     try f.write("https://elsewhere.example/x.mp3", null, null);
     const elsewhere = try f.list();
     for (elsewhere.versions) |version| try std.testing.expect(!version.current);
+
+    // someone else's upload, named in their own record: not listed, and it isn't counted
+    _ = try pool.exec("ALTER TABLE plyr_catalog.track_files ALTER COLUMN proven SET DEFAULT FALSE", .{});
+    const used = elsewhere.used_bytes;
+    const foreign = "media/" ++ @as([64]u8, @splat('2')) ++ "/01234567-89ab-cdef-0123-456789abcdef";
+    try f.write("https://media.plyr.fm/" ++ foreign, null, null);
+    try f.versions.learned(foreign, .{ .size_bytes = 5, .media_type = "audio/flac", .stored_at_ms = 4000 });
+    for ((try f.list()).versions) |version| try std.testing.expect(!std.mem.eql(u8, version.file, foreign));
+    try f.write("https://elsewhere.example/x.mp3", null, null);
+    try std.testing.expectEqual(elsewhere.versions.len, (try f.list()).versions.len);
+    try std.testing.expectEqual(used, (try f.list()).used_bytes);
+    _ = try pool.exec("UPDATE plyr_catalog.track_files SET proven = TRUE WHERE file_key = $1", .{@as([]const u8, foreign)});
+    try std.testing.expectEqual(used + 5, (try f.list()).used_bytes);
+
+    // past the room, the ones replaced longest ago go, and nobody's before that
+    _ = try pool.exec("ALTER TABLE plyr_catalog.track_files ALTER COLUMN proven SET DEFAULT TRUE", .{});
+    _ = try pool.exec("DELETE FROM plyr_catalog.track_versions", .{});
+    const cids = [_][]const u8{ "b" ++ @as([58]u8, @splat('h')), "b" ++ @as([58]u8, @splat('i')), "b" ++ @as([58]u8, @splat('j')), "b" ++ @as([58]u8, @splat('k')) };
+    for (cids) |cid| {
+        try f.write(null, cid, null);
+        try f.versions.learned(try f.arena.print("audio/{s}", .{cid}), .{ .size_bytes = 10, .media_type = "audio/flac", .stored_at_ms = 5000 });
+    }
+    try std.testing.expectEqual(@as(i64, 30), (try f.list()).used_bytes);
+    try std.testing.expectEqual(@as(i64, 0), try f.versions.drop(30));
+    try std.testing.expectEqual(@as(i64, 1), try f.versions.drop(29));
+    try f.expect(&.{ "audio/" ++ cids[3], "audio/" ++ cids[2], "audio/" ++ cids[1] });
+    try std.testing.expectEqual(@as(i64, 20), (try f.list()).used_bytes);
+    try std.testing.expectEqual(@as(i64, 0), try f.versions.drop(29));
+    // the one just replaced stays, even alone too big for it; the first plyr.fm's are never deleted, so they stay too
+    _ = try pool.exec("UPDATE plyr_catalog.track_versions SET file_key = 'old/0123456789abcdef.mp3' WHERE file_key = 'audio/' || $1", .{cids[1]});
+    _ = try pool.exec("INSERT INTO plyr_catalog.track_files (record_uri, file_key, owner_did, current) VALUES ('at://did:a/c/1', 'old/0123456789abcdef.mp3', 'did:a', FALSE) ON CONFLICT DO NOTHING", .{});
+    try std.testing.expectEqual(@as(i64, 0), try f.versions.drop(1));
+    try f.expect(&.{ "audio/" ++ cids[3], "audio/" ++ cids[2], "old/0123456789abcdef.mp3" });
+    // put back from a list read before it went, and replaced again: a version like any other
+    try f.write(null, cids[0], null);
+    try std.testing.expectEqual(@as(usize, 4), (try f.list()).versions.len);
+    try f.write(null, cids[3], null);
+    try std.testing.expectEqual(@as(usize, 4), (try f.list()).versions.len);
+    try std.testing.expectEqual(@as(i64, 1), try f.versions.drop(1)); // now cids[2] is the oldest that can go
+    for ((try f.list()).versions) |version| try std.testing.expect(!std.mem.eql(u8, version.file, "audio/" ++ cids[2]));
 }

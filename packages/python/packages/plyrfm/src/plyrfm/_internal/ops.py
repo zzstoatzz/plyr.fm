@@ -6,9 +6,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from plyrfm._internal.core import NSID, Core, NotFound, Op, PlyrError
-from plyrfm._internal.ids import parse_ref, split_uri
+from plyrfm._internal.ids import new_tid, parse_ref, split_uri
 from plyrfm._internal.images import read_picture
+from plyrfm._internal.storage import MAX_BYTES as MAX_STORED_BYTES
+from plyrfm._internal.storage import StoredUpload, flac_seconds
 from plyrfm._internal.types import (
     Artist,
     Page,
@@ -25,14 +29,15 @@ LIKE = f"{NSID}.like"
 LIST = f"{NSID}.list"
 PROFILE = f"{NSID}.actor.profile"
 
-# what plyr.fm plays straight from your PDS; other formats need converting
-# first (e.g. `ffmpeg -i in.flac -b:a 320k out.mp3`)
+# what plyr.fm plays straight from your PDS
 AUDIO_TYPES = {
     ".mp3": ("mp3", "audio/mpeg"),
     ".m4a": ("m4a", "audio/mp4"),
     ".aac": ("aac", "audio/aac"),
     ".wav": ("wav", "audio/wav"),
 }
+# your PDS keeps the original and plyr.fm storage makes the mp3 people hear
+STORED_TYPES = {".flac": ("flac", "audio/flac")}
 IMAGE_TYPES = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
@@ -179,15 +184,29 @@ def upload(
     image: str | Path | None = None,
     artist: str | None = None,
 ) -> Op[Written]:
-    """publish a track: audio and cover go to your PDS, then the record."""
+    """publish a track: audio and cover go to your PDS, then the record.
+
+    a FLAC also goes to plyr.fm storage, which makes the mp3 people hear.
+    """
     path = Path(file)
-    kind = AUDIO_TYPES.get(path.suffix.lower())
+    suffix = path.suffix.lower()
+    stored = suffix in STORED_TYPES
+    kind = STORED_TYPES.get(suffix) or AUDIO_TYPES.get(suffix)
     if not kind:
-        allowed = ", ".join(sorted(AUDIO_TYPES))
+        allowed = ", ".join(sorted({*AUDIO_TYPES, *STORED_TYPES}))
         msg = f"{path.name}: plyr.fm takes {allowed} from the SDK; convert it first"
         raise ValueError(msg)
     if not title.strip():
         raise ValueError("a track needs a title")
+    size, seconds = path.stat().st_size, 0.0
+    if stored:
+        if size > MAX_STORED_BYTES:
+            raise ValueError(f"{path.name} is {size:,} bytes; the limit is {MAX_STORED_BYTES:,}")
+        with path.open("rb") as f:
+            try:
+                seconds = flac_seconds(f.read(64))
+            except ValueError as e:
+                raise ValueError(f"{path.name}: {e}") from None
     session = yield from core.login()
     if artist is None:
         try:
@@ -215,12 +234,62 @@ def upload(
             msg = f"{img.name}: covers can be {', '.join(sorted(IMAGE_TYPES))}"
             raise ValueError(msg)
         record["imageBlob"] = yield from _upload_blob(core, img, mime, MAX_IMAGE_BYTES)
+    if stored:
+        return (yield from _upload_stored(core, path, kind, size, seconds, record))
     record["audioBlob"] = yield from _upload_blob(core, path, kind[1], MAX_AUDIO_BYTES)
     created = yield from core.repo(
         "POST",
         "com.atproto.repo.createRecord",
         json={"repo": session.did, "collection": TRACK, "record": record},
     )
+    return (yield from _await(core, created["uri"], created.get("cid")))
+
+
+def _original(core: Core, path: Path, mime: str, size: int) -> Op[dict[str, Any] | None]:
+    """the file as a blob on your PDS, or None when it is too big for one."""
+    if size > MAX_AUDIO_BYTES:
+        return None
+    try:
+        return (yield from _upload_blob(core, path, mime, MAX_AUDIO_BYTES))
+    except PlyrError as e:
+        # some PDSes take less than plyr.fm's records allow
+        if e.status == 413 or "toolarge" in e.error.lower():
+            return None
+        raise
+
+
+def _upload_stored(
+    core: Core, path: Path, kind: tuple[str, str], size: int, seconds: float, record: dict[str, Any]
+) -> Op[Written]:
+    """publish audio that needs an mp3 copy: the original on your PDS, both at plyr.fm."""
+    original = yield from _original(core, path, kind[1], size)
+    rkey = new_tid()
+    stored = StoredUpload(
+        core=core,
+        path=path,
+        uri=f"at://{core.did}/{TRACK}/{rkey}",
+        content_type=kind[1],
+        file_type=kind[0],
+        seconds=seconds,
+        size=size,
+    )
+    try:
+        audio_url, duration = yield from stored.send()
+    except (httpx.HTTPError, PlyrError, RuntimeError):
+        yield from stored.cancel()
+        raise
+    # storage serves the audio only while the record says, in so many words, that it's open
+    record |= {"audioUrl": audio_url, "fileType": "mp3", "downloadPolicy": "open"}
+    if duration:
+        record["duration"] = duration
+    if original:
+        record["audioBlob"] = original
+    created = yield from core.repo(
+        "POST",
+        "com.atproto.repo.createRecord",
+        json={"repo": core.did, "collection": TRACK, "rkey": rkey, "record": record},
+    )
+    yield from stored.activate()
     return (yield from _await(core, created["uri"], created.get("cid")))
 
 

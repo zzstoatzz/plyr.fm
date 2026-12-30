@@ -44,7 +44,11 @@ storage answers `403` with `{"error":"TermsRequired"}`.
 | --- | --- |
 | mp3, aac or m4a (AAC), up to 100 MB | a blob on the user's PDS, as the track's `audioBlob`. no plyr.fm storage step. |
 | mp3, aac or m4a (AAC), over 100 MB | plyr.fm storage, as is |
-| wav, flac, aiff, ogg, webm | plyr.fm storage, which keeps the original and makes a 320k mp3 to play |
+| wav, flac, aiff, ogg, webm, up to 100 MB | both: the original is a blob on the user's PDS, as `audioBlob`, and plyr.fm storage makes a 320k mp3 to play |
+| wav, flac, aiff, ogg, webm, over 100 MB | plyr.fm storage, which keeps the original and makes the mp3 |
+
+100 MB here is 104,857,600 bytes, the most the track lexicon allows in
+`audioBlob`. some PDSes take less.
 
 storage takes files up to 1,536 MiB (1,610,612,736 bytes). a long DJ set
 recording almost always goes through storage.
@@ -95,11 +99,18 @@ track's record key first: the upload is tied to that exact record.
 5. **finish.** `POST {uploadUrl}/finish`, then `GET {uploadUrl}` every few
    seconds until `state` is `complete`. it then carries `audioUrl`, and for
    converted files a `rendition` with the mp3's `duration`.
-6. **write the track** at the record key you picked: `title`, `artist`,
-   `createdAt`, `audioUrl` from step 5, and `fileType` (`mp3` for a converted
-   file). a file that fits a blob can also go on the PDS as `audioBlob`, so
-   the original stays with the user.
-7. **publish.** `POST {uploadUrl}/activate`. the track goes live once plyr.fm
+6. **put the original on the PDS** if it is 100 MB or less: send the same file
+   you gave storage to `com.atproto.repo.uploadBlob`, with its own content type
+   (`audio/flac` for a flac), and keep the `blob` it answers with. don't skip
+   this. without it plyr.fm holds the only copy, and warns the user that their
+   audio isn't on their PDS. go on without the blob only when the file is over
+   100 MB or the PDS refuses it as too large.
+7. **write the track** at the record key you picked: `title`, `artist`,
+   `createdAt`, `audioUrl` from step 5, `audioBlob` from step 6,
+   `downloadPolicy: "open"`, and `fileType` (`mp3` for a converted file, even
+   though `audioBlob` is the original). storage won't serve the audio of a
+   record that leaves out `downloadPolicy`.
+8. **publish.** `POST {uploadUrl}/activate`. the track goes live once plyr.fm
    has seen the record.
 
 an upload that stops before every part is in is dropped after a day, and a

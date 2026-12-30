@@ -10,6 +10,7 @@
 	import { jamPeople } from '@plyr/next-core/jam-words';
 	import { entryOf } from '@plyr/next-core/jam-records';
 	import { player } from './player.svelte';
+	import { toast } from './toast.svelte';
 	import { artistName, clock, trackHref } from './tracks';
 	import { trackArtwork } from '@plyr/next-core/artwork';
 	import { explicitEnd, queueChunks, type QueueChunk } from '@plyr/next-core/queue-state';
@@ -48,14 +49,13 @@
 	});
 	/** Every piece has its own clear; a jam's queue, or one that stays on this page, is cleared whole. */
 	const pieced = $derived(!player.localMode && player.canEditPublicQueue);
-	const generated = $derived(pieced ? chunks.find(chunk => chunk.tail === 'generated') : undefined);
 	const nothingNext = $derived(!chunks.length);
 	const wash = $derived(player.current && !player.liveStation ? trackArtwork(player.current) : undefined);
 	// keep playing can run to dozens of tracks: show a few so the suggestions stay in reach, the rest on request
 	const continuationPreview = 5;
 	let continuationOpen = $state(false);
 	const shownEnd = (chunk: QueueChunk) => !chunk.tail || continuationOpen || chunk.end - chunk.at <= continuationPreview + 1 ? chunk.end : chunk.at + continuationPreview;
-	const called = (chunk: QueueChunk) => player.localMode ? 'up next' : chunk.label === undefined ? 'your songs' : `from ${chunk.label}`;
+	const called = (chunk: QueueChunk) => player.localMode ? 'up next' : chunk.tail === 'generated' ? 'keep playing' : chunk.label === undefined ? 'your songs' : `from ${chunk.label}`;
 	let pendingMove: string | undefined;
 
 	function key(index: number) {
@@ -187,6 +187,13 @@
 		});
 	}
 
+	const keepPlayingSays = (on: boolean) => on ? 'keeps playing when your queue ends' : 'stops when your queue ends';
+	function toggleKeepPlaying() {
+		const on = !player.continuesPlaying;
+		glide(() => player.setKeepPlaying(on));
+		toast.add(keepPlayingSays(on), 'success', 4000, undefined, 'keep playing');
+	}
+
 	async function clearChunk(chunk: QueueChunk, opener: HTMLButtonElement) {
 		const focused = document.activeElement === opener;
 		const place = [...document.querySelectorAll('.chunk-clear')].indexOf(opener);
@@ -194,8 +201,8 @@
 		await tick();
 		if (!focused || opener.isConnected) return;
 		// a keyboard goes on from the piece that took this one's place
-		const left = [...document.querySelectorAll<HTMLElement>('.chunk-clear, .keep input')];
-		left[Math.min(place, left.length - 1)]?.focus();
+		const left = [...document.querySelectorAll<HTMLElement>('.chunk-clear')];
+		(left[Math.min(place, left.length - 1)] ?? document.querySelector<HTMLElement>('.keep'))?.focus();
 	}
 
 	const movable = () => document.querySelectorAll<HTMLElement>('li.upcoming, .upcoming-list .queue-head');
@@ -357,6 +364,7 @@
 			{/if}
 			{#if player.current && !player.liveStation}
 				{#if player.canShuffle}<button class="icon-button" type="button" aria-label="shuffle up next" title="shuffle up next" onclick={() => player.shuffle()}><Icon name="shuffle" size={18} /></button>{/if}
+				{#if pieced}<button class="icon-button keep" type="button" aria-label="keep playing" aria-pressed={player.continuesPlaying} title="keep playing: {player.continuesPlaying ? 'on' : 'off'}, {keepPlayingSays(player.continuesPlaying)}" onclick={toggleKeepPlaying}><Icon name="infinity" size={20} /></button>{/if}
 				{#if !pieced && chunks.length}
 					<button class="icon-button" type="button" aria-label="clear your queued tracks" title="clear your queued tracks" onclick={() => player.clear()}><Icon name="trash" size={18} /></button>
 				{/if}
@@ -397,33 +405,25 @@
 		{:else if nothingNext}
 			<p class="empty">add a track to hear it next.</p>
 		{/if}
-		{#if !nothingNext || pieced}
+		{#if !nothingNext}
 		<div class="upcoming-list">
 		{#if !reorderHint.seen && player.queue.length - start > 1}
 			<div class="hint"><Coachmark dismiss={reorderHint.dismiss} testid="queue-hint"><span class="touch">hold a track to move it, or swipe it away</span><span class="mouse">drag a track to move it</span></Coachmark></div>
 		{/if}
 		{#each chunks as chunk, at (ids[at])}
-			{#if chunk !== generated}
-				{@const id = ids[at]}
-				<section aria-labelledby={id}>
-					<div class="queue-head" id="{id}-head" data-at={chunk.at} data-tail={chunk.tail} class:dragging={!!drag} style={headShift(chunk.at)}>
-						<h2 {id} class="truncate">{called(chunk)}</h2>
+			{@const id = ids[at]}
+			<section aria-labelledby={id}>
+				<div class="queue-head" id="{id}-head" data-at={chunk.at} data-tail={chunk.tail} class:dragging={!!drag} style={headShift(chunk.at)}>
+					<h2 {id} class="truncate">{called(chunk)}</h2>
+					<!-- keep playing fills itself up again, so it has no count and no clear: its button up top turns it off -->
+					{#if chunk.tail !== 'generated'}
 						<span class="count">{chunk.end - chunk.at}</span>
 						{#if pieced}<button class="chunk-clear" type="button" aria-label="clear {called(chunk)}" onclick={event => void clearChunk(chunk, event.currentTarget)}>clear</button>{/if}
-					</div>
-					{@render rows(chunk)}
-				</section>
-			{/if}
-		{/each}
-		{#if pieced}
-			<section aria-labelledby="queue-keep">
-				<label class="queue-head keep" id="queue-keep-head" data-at={generated?.at} data-tail={generated?.tail} class:dragging={!!drag} style={headShift(generated?.at)}>
-					<span><strong id="queue-keep" role="heading" aria-level="2">keep playing</strong><small id="queue-keep-detail">play more tracks when your queue ends</small></span>
-					<input type="checkbox" role="switch" aria-label="keep playing" aria-describedby="queue-keep-detail" checked={player.continuesPlaying} onchange={event => { const on = event.currentTarget.checked; glide(() => player.setKeepPlaying(on)); }} />
-				</label>
-				{#if generated}{@render rows(generated)}{/if}
+					{/if}
+				</div>
+				{@render rows(chunk)}
 			</section>
-		{/if}
+		{/each}
 		</div>
 		{/if}
 		{#if !nothingNext && player.canEditPublicQueue && !player.privateMode && !player.jam}<QueueSuggestions empty={false} />{/if}
@@ -526,14 +526,7 @@
 	/* as tall as a finger, without spreading the headings apart */
 	.chunk-clear { flex: none; min-height: 2.75rem; margin-block: -0.6rem; margin-inline: auto -0.6rem; padding-inline: 0.6rem; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--t-13-6); font-weight: 650; cursor: pointer; }
 	.chunk-clear:hover { text-decoration: underline; text-underline-offset: 0.2em; }
-	.keep { justify-content: space-between; gap: 1rem; min-height: 2.75rem; cursor: pointer; }
-	.keep span { display: grid; gap: 0.12rem; min-width: 0; }
-	.keep strong { font-size: var(--t-14-4); font-weight: 650; }
-	.keep small { color: var(--muted); font-size: var(--t-12); }
-	.keep input { appearance: none; box-sizing: content-box; flex: none; width: 2.1rem; height: 1.2rem; border: 1px solid var(--faint); border-radius: 2rem; margin: 0; padding: 0.15rem; background: var(--raised); cursor: pointer; }
-	.keep input::before { content: ''; display: block; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: var(--muted); }
-	.keep input:checked { background: var(--accent); border-color: var(--accent); }
-	.keep input:checked::before { transform: translateX(0.9rem); background: var(--on-accent); }
+	.keep[aria-pressed='true'] { color: var(--accent); }
 	ol { display: grid; gap: 0.38rem; margin: 0; padding: 0; list-style: none; }
 	.row { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem; min-width: 0; border: 1px solid var(--line); border-radius: 0.7rem; background: var(--raised); }
 	.upcoming { position: relative; touch-action: pan-y pinch-zoom; }

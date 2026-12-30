@@ -15,7 +15,7 @@ case "${1:?}" in
   web) checks=(playback playing-elsewhere upload-page owned album-upload radio upload-steps closed-owner home-rail
     terms images access-picker artist-page not-found short-links cards) ;;
   audio | processing) checks=(album-upload) ;;
-  nightly) checks=(upload-consent playlist-making icon-packs jam like publish album-upload) ;;
+  nightly) checks=(upload-consent playlist-making icon-packs jam like publish versions album-upload) ;;
   *) read -ra checks <<< "$1" ;; # any of apps/web/scripts/check-live-<name>.mjs
 esac
 bun install --frozen-lockfile
@@ -51,7 +51,7 @@ in_turn() {
 export -f one_check in_turn
 # These sign out or keep out of the account's shared queue (they refuse /v1/playback/join) and only touch
 # tracks they made, so they run side by side. Every other check plays on the one account and takes its turn.
-apart=" not-found short-links cards home-rail artist-page images radio closed-owner access-picker terms upload-steps "
+apart=" not-found short-links cards home-rail artist-page images radio closed-owner access-picker terms upload-steps versions "
 # album-upload times how long the page stands still, so nothing runs beside it.
 turns=()
 lanes=()

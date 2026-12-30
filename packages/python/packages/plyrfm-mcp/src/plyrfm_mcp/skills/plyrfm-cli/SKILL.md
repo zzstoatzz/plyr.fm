@@ -25,8 +25,9 @@ uvx plyrfm tracks upload song.mp3 "title" --album "album" -t ambient -t field-re
 uvx plyrfm tracks upload song.wav "title" --image cover.jpg --description "liner notes"
 ```
 
-- mp3, m4a, aac or wav, up to 100 MB. convert anything else first
-  (`ffmpeg -i in.flac -b:a 320k out.mp3`).
+- mp3, m4a, aac or wav up to 100 MB, or flac up to 1.5 GB. don't convert a
+  flac: the original goes to the user's PDS and plyr.fm makes the mp3. turn
+  anything else into flac first (`ffmpeg -i in.aiff out.flac`).
 - uploads are public. choosing who can listen, or selling, happens on plyr.fm.
 - if you (the agent) made the audio, include the `ai` tag.
 - it prints the track's link once plyr.fm has it, usually within seconds.

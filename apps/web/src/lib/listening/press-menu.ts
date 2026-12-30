@@ -1,5 +1,7 @@
 /** Opens a track's menu from right-click, or from a held touch on phones (iOS Safari never fires contextmenu for that). */
 export function pressMenu(node: HTMLElement, open: (x: number, y: number) => void) {
+	// app.css keeps the words in here from being selected by a finger, which iOS would do on the same hold
+	node.dataset.pressMenu = '';
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let start: { x: number; y: number; pointer: number } | undefined;
 	let swallowClick = false;
@@ -23,6 +25,7 @@ export function pressMenu(node: HTMLElement, open: (x: number, y: number) => voi
 			swallowClick = true;
 			opened = performance.now();
 			navigator.vibrate?.(10);
+			document.documentElement.dataset.pressHeld = '';
 			swallowLiftClick(start.pointer);
 			open(start.x, start.y);
 			start = undefined;
@@ -37,6 +40,7 @@ export function pressMenu(node: HTMLElement, open: (x: number, y: number) => voi
 		};
 		const done = () => {
 			swallowClick = false;
+			delete document.documentElement.dataset.pressHeld;
 			removeEventListener('click', stop, true);
 			removeEventListener('pointerup', lifted, true);
 			removeEventListener('pointercancel', lifted, true);

@@ -33,6 +33,12 @@ steps:
         done
         PLYR_LIVE=1 uv run pytest -q tests/test_live.py
       '
+  - name: upload a FLAC to plyr.fm
+    command: |
+      [[ "$TANGLED_PIPELINE_KIND" == pull_request ]] ||
+        .tangled/ci/box run -e LIVE_CHECK_PDS -e LIVE_CHECK_HANDLE -e LIVE_CHECK_PASSWORD '
+          cd packages/python && uv sync -q --all-packages && PLYR_LIVE=1 uv run pytest -q tests/test_live.py -k flac
+        '
   - name: wheels install outside the workspace
     command: |
       .tangled/ci/box run '

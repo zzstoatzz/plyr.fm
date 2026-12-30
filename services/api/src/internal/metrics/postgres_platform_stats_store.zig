@@ -62,7 +62,8 @@ pub const PostgresPlatformStatsStore = struct {
 };
 
 /// The map is drawn once a day, its tracks change any time: one that isn't public
-/// anymore is left out, and a cover that isn't served anymore isn't pointed at.
+/// anymore is left out, an artist with none left too, and a cover that isn't
+/// served anymore isn't pointed at, nor the one picture with every cover in it.
 pub const atlas_query =
     \\WITH shown AS MATERIALIZED (
     \\  SELECT 'trk_' || split_part(v.owner_did, ':', 3) || '.' || v.rkey AS id
@@ -74,13 +75,18 @@ pub const atlas_query =
     \\), points AS (
     \\  SELECT COALESCE(jsonb_agg(CASE WHEN cover.key IS NULL OR EXISTS (
     \\      SELECT 1 FROM plyr_catalog.open_files AS o WHERE o.file_key = cover.key AND o.applied)
-    \\    THEN p.point ELSE p.point || '{"thumb": ""}' END ORDER BY p.n), '[]') AS kept
+    \\    THEN p.point ELSE p.point || '{"thumb": ""}' END ORDER BY p.n), '[]') AS kept,
+    \\    array_agg(DISTINCT split_part(p.point ->> 'id', '.', 1)) AS whose
     \\  FROM plyr_index.atlas_snapshots AS a
     \\  CROSS JOIN LATERAL jsonb_array_elements(a.body -> 'points') WITH ORDINALITY AS p(point, n)
     \\  JOIN shown ON shown.id = p.point ->> 'id'
     \\  CROSS JOIN LATERAL (SELECT plyr_catalog.cover_key(p.point ->> 'thumb') AS key) AS cover
     \\  WHERE a.id = 1)
-    \\SELECT jsonb_set(jsonb_set(a.body, '{points}', points.kept), '{meta,nTracks}', to_jsonb(jsonb_array_length(points.kept)))::text
+    \\SELECT (CASE WHEN plyr_catalog.sheet_outdated(a.body -> 'sheet') THEN a.body - 'sheet' ELSE a.body END
+    \\  || jsonb_build_object('points', points.kept, 'artists', (
+    \\    SELECT COALESCE(jsonb_agg(m.artist ORDER BY m.n), '[]') FROM jsonb_array_elements(a.body -> 'artists') WITH ORDINALITY AS m(artist, n)
+    \\    WHERE 'trk_' || split_part(m.artist ->> 'did', ':', 3) = ANY (points.whose)),
+    \\  'meta', (a.body -> 'meta') || jsonb_build_object('nTracks', jsonb_array_length(points.kept))))::text
     \\FROM plyr_index.atlas_snapshots AS a, points WHERE a.id = 1
 ;
 

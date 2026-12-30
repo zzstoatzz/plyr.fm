@@ -242,7 +242,7 @@ def tracks_upload(
         return
     if upload_key is not None:
         _error("--upload-key requires --private")
-    with console.status("uploading to your PDS..."):
+    with console.status("uploading..."):
         w = _run(
             lambda: _client().tracks.upload(
                 file,

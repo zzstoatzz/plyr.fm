@@ -25,6 +25,9 @@ Op = Generator[httpx.Request, httpx.Response, T]
 
 NSID = "fm.plyr"
 
+# a request extension: seconds the client sleeps before sending it
+WAIT = "plyrfm.wait"
+
 
 class PlyrError(Exception):
     """an error answer from plyr.fm or your PDS."""

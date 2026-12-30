@@ -221,6 +221,7 @@ const get_query =
     \\JOIN plyr_index.track_records AS v
     \\  ON v.record_uri = w.record_uri AND NOT v.deleted AND w.audio_key =
 ++ " " ++ audioKey("v") ++ "\n" ++
+    \\JOIN plyr_index.account_availability AS a ON a.repo_did = v.owner_did AND a.available
     \\WHERE w.record_uri = $1 AND w.levels IS NOT NULL
 ;
 

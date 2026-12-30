@@ -14,6 +14,22 @@ async function rows(page, url, selector) {
   return row;
 }
 
+// iOS selects the words under a held finger, on the same hold that opens the menu; Chromium doesn't, so this reads the styles
+async function hold(page, row) {
+  const select = locator => locator.evaluate(node => getComputedStyle(node).userSelect);
+  const box = await row.locator('.title').boundingBox();
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 20, y: box.y + box.height / 2 }] });
+  const menu = page.locator('.menu:popover-open');
+  await menu.waitFor();
+  assert.equal(await select(page.locator('html')), 'none', 'nothing that opens under a held finger can be selected');
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).userSelect !== 'none');
+  assert.ok(await menu.isVisible(), 'the menu stays open after the finger lifts');
+  assert.equal(await select(row.locator('.metrics')), 'none', 'holding a track selects none of its words');
+  assert.equal(await select(menu.getByRole('button', { name: 'share track' })), 'none', 'holding the menu selects none of its words');
+}
+
 async function verify(browser, origin, width) {
   const phone = width < 500;
   const { page, errors } = await setup(browser, width, 900, { phone });
@@ -49,6 +65,9 @@ async function verify(browser, origin, width) {
       }
       await page.screenshot({ path: path.join(output, `${width}-${name}.png`) });
     }
+    const row = await rows(page, origin, '.latest');
+    if (phone) await hold(page, row);
+    else assert.notEqual(await row.locator('.metrics').evaluate(node => getComputedStyle(node).userSelect), 'none', "a mouse can still select a row's words");
     assert.deepEqual(errors, []);
     console.log(`track rows hold together at ${width}px`);
   } finally { await page.context().close(); }

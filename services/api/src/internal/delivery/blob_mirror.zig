@@ -135,6 +135,49 @@ fn runWith(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: S
     }
 }
 
+/// A blob from its account's current server, unverified; allocated by `transport`.
+pub fn fetchOwnBlob(
+    io: std.Io,
+    allocator: std.mem.Allocator,
+    identity: *zat.DidResolver,
+    transport: *zat.HttpTransport,
+    owner_did: []const u8,
+    blob_cid: []const u8,
+) ![]u8 {
+    const did = zat.Did.parse(owner_did) orelse return error.InvalidIdentity;
+    var document = identity.resolve(did) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.IdentityUnavailable,
+    };
+    defer document.deinit();
+    if (!std.mem.eql(u8, document.id, owner_did)) return error.IdentityUnavailable;
+    const pds_url = document.pdsEndpoint() orelse return error.EndpointMissing;
+    var endpoint = try safe_endpoint.resolve(io, allocator, pds_url);
+    defer endpoint.deinit(allocator);
+    const url = try allocator.print(
+        "{s}/xrpc/com.atproto.sync.getBlob?did={s}&cid={s}",
+        .{ endpoint.base_url, owner_did, blob_cid },
+    );
+    defer allocator.free(url);
+    try pinned_tls.prepare(io, transport);
+    // Bluesky's hosts redirect getBlob to their blob store; the CID check covers the bytes
+    const result = safe_redirect.fetch(io, allocator, transport, endpoint, .{
+        .url = url,
+        .accept = "*/*",
+        .accept_encoding = "identity",
+        .max_response_size = max_blob_bytes,
+        .deadline_ns = 5 * std.time.ns_per_min,
+    }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.BlobUnavailable,
+    };
+    if (result.status != .ok) {
+        transport.allocator.free(result.body);
+        return error.BlobUnavailable;
+    }
+    return result.body;
+}
+
 const Worker = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
@@ -242,38 +285,7 @@ const Worker = struct {
     }
 
     fn fetchBlob(self: *Worker, candidate: store_module.Candidate) ![]u8 {
-        const did = zat.Did.parse(candidate.owner_did) orelse return error.InvalidIdentity;
-        var document = self.identity.resolve(did) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return error.IdentityUnavailable,
-        };
-        defer document.deinit();
-        if (!std.mem.eql(u8, document.id, candidate.owner_did)) return error.IdentityUnavailable;
-        const pds_url = document.pdsEndpoint() orelse return error.EndpointMissing;
-        var endpoint = try safe_endpoint.resolve(self.io, self.allocator, pds_url);
-        defer endpoint.deinit(self.allocator);
-        const url = try self.allocator.print(
-            "{s}/xrpc/com.atproto.sync.getBlob?did={s}&cid={s}",
-            .{ endpoint.base_url, candidate.owner_did, candidate.blob_cid },
-        );
-        defer self.allocator.free(url);
-        try pinned_tls.prepare(self.io, self.pds_transport);
-        // Bluesky's hosts redirect getBlob to their blob store; the CID check covers the bytes
-        const result = safe_redirect.fetch(self.io, self.allocator, self.pds_transport, endpoint, .{
-            .url = url,
-            .accept = "*/*",
-            .accept_encoding = "identity",
-            .max_response_size = max_blob_bytes,
-            .deadline_ns = 5 * std.time.ns_per_min,
-        }) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return error.BlobUnavailable,
-        };
-        if (result.status != .ok) {
-            self.pds_transport.allocator.free(result.body);
-            return error.BlobUnavailable;
-        }
-        return result.body;
+        return fetchOwnBlob(self.io, self.allocator, self.identity, self.pds_transport, candidate.owner_did, candidate.blob_cid);
     }
 
     /// One PUT, and once more on a transport failure: the key is content-addressed, so a
