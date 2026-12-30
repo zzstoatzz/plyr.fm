@@ -1,0 +1,41 @@
+name: probe long track clicks
+# temporary: plays one public track through WebKit on a clean mac and compares what comes out with the file. no secrets
+on:
+  push:
+    branches: [probe/long-track-clicks]
+permissions:
+  contents: read
+jobs:
+  play:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: last-six-minutes, start: 3480, seconds: 390 }
+          - { name: from-the-start, start: 0, seconds: 3870 }
+    name: ${{ matrix.name }}
+    runs-on: macos-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: |
+          sw_vers; uname -m; sysctl -n hw.ncpu
+          brew install --quiet blackhole-2ch switchaudio-osx ffmpeg
+          sudo killall coreaudiod || true; sleep 5
+          SwitchAudioSource -a
+          SwitchAudioSource -t output -s 'BlackHole 2ch'; SwitchAudioSource -t input -s 'BlackHole 2ch'
+          python3 -m venv v && v/bin/pip -q install numpy
+          swiftc -O play.swift -o play
+          curl -fsSo track.mp3 https://audio.plyr.fm/audio/589c8ce7032583c7.mp3
+      - name: play and record
+        run: |
+          ffmpeg -v warning -y -f avfoundation -i ':BlackHole 2ch' -t ${{ matrix.seconds }} rec.wav & rec=$!
+          sleep 3
+          ./play ${{ matrix.start }} $(( ${{ matrix.seconds }} - 5 ))
+          wait $rec; ls -l rec.wav
+      - name: compare
+        run: v/bin/python compare.py ${{ matrix.start }}
+      - name: audio overloads
+        if: always()
+        run: log show --last 90m --style compact --predicate 'process == "coreaudiod" OR process CONTAINS "WebKit"' 2>/dev/null | grep -iE 'overload|skipping cycle' | tail -20 || true
