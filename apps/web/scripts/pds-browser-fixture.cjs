@@ -60,8 +60,8 @@ async function fixturePage(browser,accounts,options={}) {
    const headers=await req.allHeaders();
    delete headers.host;
    headers['sec-fetch-site'] ??= url.pathname === '/oauth/authorize' && req.isNavigationRequest() ? 'cross-site' : 'same-origin';
-   headers['sec-fetch-mode'] ??= req.isNavigationRequest() ? 'navigate' : req.resourceType() === 'fetch' ? 'cors' : 'no-cors';
-   headers['sec-fetch-dest'] ??= req.isNavigationRequest() ? 'document' : req.resourceType() === 'fetch' ? 'empty' : req.resourceType();
+   headers['sec-fetch-mode'] ??= req.isNavigationRequest() ? 'navigate' : url.pathname.includes('/~api/') ? 'same-origin' : req.resourceType() === 'fetch' ? 'cors' : 'no-cors';
+   headers['sec-fetch-dest'] ??= req.isNavigationRequest() ? 'document' : ({ fetch: 'empty', stylesheet: 'style' })[req.resourceType()] ?? req.resourceType();
    headers['x-forwarded-proto'] = 'https';
    delete headers['content-length'];
    const response=await toPds(url.pathname+url.search,req.method(),headers,req.postDataBuffer());

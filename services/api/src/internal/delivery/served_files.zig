@@ -4,7 +4,9 @@
 //! under the upload it came from, or the name the first plyr.fm gave it. Once no public track uses a file (deleted,
 //! shared with fewer people, or its account gone) the audio worker is told to
 //! stop serving it, and to start again when a public track names it. The bytes
-//! stay, so both directions are one small write.
+//! stay, so both directions are one small write. Audio that a track played before
+//! it was replaced closes too, a day after, and stays as one of its versions
+//! (postgres_track_versions.zig); this thread also asks the worker how big each is.
 //!
 //! The worker hears a yes for every file something public names
 //! (`plyr_catalog.open_files`), so it can refuse the ones it never heard about:
@@ -35,6 +37,8 @@ const zat = @import("zat");
 const blob_mirror = @import("blob_mirror.zig");
 const pinned_tls = @import("../net/pinned_tls.zig");
 const store_module = @import("postgres_served_files_store.zig");
+const versions_module = @import("postgres_track_versions.zig");
+const PostgresTrackVersions = versions_module.PostgresTrackVersions;
 const Wake = @import("wake.zig").Wake;
 
 const log = std.log.scoped(.served_files);
@@ -84,6 +88,7 @@ fn run(io: std.Io, allocator: std.mem.Allocator, pool: *pg.Pool, settings: blob_
             break :blk 0;
         };
         if (changed != 0) continue;
+        measure(allocator, .{ .pool = pool }, &worker) catch |err| log.err("measuring versions failed: {}", .{err});
         if (std.c.getenv("CLOSED_FILES_GO_FROM")) |from| deleteExpired(io, allocator, store, worker.audio(), std.mem.span(from)) catch |err|
             log.err("deleting closed files failed: {}", .{err});
         try woken.idle(io, sweep_ms);
@@ -114,6 +119,17 @@ fn deleteExpired(io: std.Io, allocator: std.mem.Allocator, store: store_module.P
     }
 }
 
+/// Asks how big the audio of new versions is, as the artist sent it.
+fn measure(allocator: std.mem.Allocator, versions: PostgresTrackVersions, worker: *AudioWorker) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    for (try versions.unasked(arena.allocator(), batch_size)) |file| {
+        // no answer isn't one: it is asked again on the next sweep
+        const held = worker.held(arena.allocator(), file) catch continue;
+        try versions.learned(file, held);
+    }
+}
+
 const AudioWorker = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
@@ -135,6 +151,31 @@ const AudioWorker = struct {
     fn delete(context: *anyopaque, file: []const u8, turn: i64) anyerror!void {
         const self: *AudioWorker = @ptrCast(@alignCast(context));
         try self.askTwice(file, .DELETE, null, turn);
+    }
+
+    /// What the worker holds of a file, or null when it has none by that name.
+    fn held(self: *AudioWorker, arena: std.mem.Allocator, file: []const u8) !?versions_module.Held {
+        try pinned_tls.prepare(self.io, self.transport);
+        var result = self.transport.fetch(.{
+            .url = try arena.print("{s}/v1/served/{s}", .{ self.settings.base_url, file }),
+            .method = .GET,
+            .authorization = try arena.print("Bearer {s}", .{self.settings.upload_token}),
+            .max_response_size = 4096,
+            .on_redirect = .refuse,
+            .deadline_ns = 15 * std.time.ns_per_s,
+        }) catch |err| {
+            log.warn("measuring {s}: {s}", .{ file, @errorName(err) });
+            return error.WorkerUnavailable;
+        };
+        defer result.deinit(self.transport.allocator);
+        if (result.status == .not_found) return null;
+        if (result.status != .ok) {
+            log.warn("measuring {s}: {d}", .{ file, @backingInt(result.status) });
+            return error.WorkerRefused;
+        }
+        const Answer = struct { sizeBytes: i64, contentType: ?[]const u8 = null, storedAt: i64 };
+        const answer = try std.json.parseFromSliceLeaky(Answer, arena, result.body, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
+        return .{ .size_bytes = answer.sizeBytes, .media_type = answer.contentType, .stored_at_ms = answer.storedAt };
     }
 
     fn askTwice(self: *AudioWorker, file: []const u8, method: std.http.Method, body: ?[]const u8, turn: i64) !void {
@@ -186,6 +227,7 @@ fn nowMicros(io: std.Io) !i64 {
 
 test {
     _ = store_module;
+    _ = versions_module;
 }
 
 test "the worker is asked by file, with the decision and its turn" {

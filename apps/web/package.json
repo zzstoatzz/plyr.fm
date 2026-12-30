@@ -9,6 +9,7 @@
     "check:account": "node scripts/check-account.cjs",
     "check:jams": "node scripts/check-jams.cjs",
     "check:creator": "node scripts/check-creator.cjs",
+    "check:track-versions": "node scripts/check-track-versions.cjs",
     "check:collections": "node scripts/check-collections.cjs",
     "check:browser": "node scripts/check-shell.cjs && node scripts/check-queue-gestures.cjs && node scripts/check-toasts.cjs && node scripts/check-queue-suggestions.cjs && node scripts/check-desktop-restoration.cjs && node scripts/check-restored-listening.cjs",
     "check:player-transition": "node scripts/check-player-transition.cjs",

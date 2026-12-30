@@ -155,15 +155,19 @@ const returned_query =
 ;
 
 /// What names each file, a row for each kind of thing. `used`: something public
-/// does now. `unused`: everything that did is known not to be public now. Neither
-/// is a guess: a record missing from the index makes both false, and nothing changes.
+/// does now. `unused`: everything that did is known not to be public now, or to
+/// have named other audio for a day: someone
+/// can be hours into the old one, or have it queued. Neither is a guess: a record
+/// missing from the index makes both false, and nothing changes. A replaced cover
+/// stays: pages and link previews elsewhere go on showing it.
 fn usage(comptime filter: []const u8) []const u8 {
     return
     \\SELECT f.file_key,
     \\  COALESCE(bool_or(f.current AND a.available AND NOT v.deleted
     \\    AND v.audio_space IS NULL AND v.support_gate_type IS NULL), FALSE) AS used,
     \\  bool_and(COALESCE(v.deleted OR v.audio_space IS NOT NULL OR v.support_gate_type IS NOT NULL, FALSE)
-    \\    OR COALESCE(NOT a.available, FALSE))
+    \\    OR COALESCE(NOT a.available, FALSE)
+    \\    OR NOT f.current AND COALESCE(f.replaced_at <= now() - interval '1 day', FALSE))
     \\    AND bool_or(NOT f.left_behind) AS unused
     \\FROM plyr_catalog.track_files AS f
     \\LEFT JOIN plyr_index.track_records AS v ON v.record_uri = f.record_uri
@@ -250,7 +254,8 @@ const recopy_query =
 /// Every track (or album, or playlist) that named the closed file `c` is gone
 /// for good: deleted, shared with fewer people from the artist's own server, or
 /// its account deleted. A paused account keeps its files, and so does a record
-/// this index doesn't have. The first plyr.fm's files are never deleted.
+/// this index doesn't have, and a public track the audio it had before: those
+/// are its versions (postgres_track_versions.zig). The first plyr.fm's files are never deleted.
 const unneeded =
     \\(c.applied AND c.file_key NOT LIKE 'old/%' AND c.file_key NOT LIKE 'old-images/%'
     \\  AND EXISTS (SELECT 1 FROM plyr_catalog.track_files AS f WHERE f.file_key = c.file_key
@@ -424,6 +429,8 @@ const delete_sql =
     \\WHERE record_uri = $1
 ;
 
+const day_later = "UPDATE plyr_catalog.track_files SET replaced_at = replaced_at - interval '1 day'";
+
 const cid_a = "b" ++ @as([58]u8, @splat('a'));
 const cid_b = "b" ++ @as([58]u8, @splat('c'));
 const media = "media/" ++ @as([64]u8, @splat('0')) ++ "/01234567-89ab-cdef-0123-456789abcdef";
@@ -488,6 +495,7 @@ test "a file is served exactly while a public track may use it" {
         \\VALUES ('at://did:a/p/self', 'cid', 'did:a', 'p', 'self', 'https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/images/face01_thumb.webp', 'now', FALSE, 'r', 1)
     , .{});
     _ = try pool.exec(@embedFile("migration_0094_open_files"), .{});
+    _ = try pool.exec(@embedFile("migration_0095_track_versions"), .{});
     try f.sweep();
     // the worker hears about everything public, and nothing else: the account that is gone keeps its file closed to come
     for ([_][]const u8{ "audio/" ++ cid_a, "old-images/song01", "old-images/album01", "old-images/face01" }) |file|
@@ -645,11 +653,34 @@ test "a file is served exactly while a public track may use it" {
     try f.sweep();
     try std.testing.expect(fake.serves("audio/" ++ cid_a));
 
-    // replaced while public: the old audio stays, and goes with its track; only
-    // the audio the track has now comes back
+    // replaced while public: the old audio plays for whoever is listening, and
+    // closes a day later, unless another track plays it
     try f.publish("did:a", "1", "https://api.plyr.fm/audio/old", null);
     try f.sweep();
     try std.testing.expect(fake.serves("audio/" ++ cid_a));
+    _ = try pool.exec(day_later, .{});
+    try f.publish("did:b", "3", null, cid_a);
+    try f.sweep();
+    try std.testing.expect(fake.serves("audio/" ++ cid_a));
+    try f.delete("did:b", "3");
+    try f.sweep();
+    try std.testing.expect(!fake.serves("audio/" ++ cid_a));
+    try std.testing.expect(fake.serves("audio/" ++ cid_b));
+    // put back, the track plays it again once it's served; then replaced again
+    try f.publish("did:a", "1", null, cid_a);
+    try std.testing.expect(try f.hidden("at://did:a/c/1"));
+    try f.sweep();
+    try std.testing.expect(fake.serves("audio/" ++ cid_a));
+    try std.testing.expect(!try f.hidden("at://did:a/c/1"));
+    try f.publish("did:a", "1", "https://api.plyr.fm/audio/old", null);
+    // the index lost the record, which changes nothing about what replaced it
+    _ = try pool.exec(day_later, .{});
+    _ = try pool.exec("DELETE FROM plyr_index.track_records WHERE owner_did = 'did:a'", .{});
+    try f.sweep();
+    try std.testing.expect(!fake.serves("audio/" ++ cid_a));
+    try std.testing.expect(fake.serves("audio/" ++ cid_b));
+    try f.publish("did:a", "1", "https://api.plyr.fm/audio/old", null);
+    // it all goes with its track, and only the audio the track has now comes back
     try f.delete("did:a", "1");
     try f.sweep();
     try std.testing.expect(!fake.serves("audio/" ++ cid_a));
@@ -790,4 +821,26 @@ test "a file is served exactly while a public track may use it" {
     }
     try f.sweep();
     try std.testing.expect(fake.serves(kept));
+
+    // audio a public track had before is one of its versions: closed, and kept until the track goes
+    try f.publish("did:b", "9", null, "b" ++ @as([58]u8, @splat('e')));
+    _ = try pool.exec(day_later, .{});
+    try f.sweep();
+    try std.testing.expect(!fake.serves(kept));
+    // the account it was first under is deleted, which is no reason either
+    for ([_]i64{ 0, keep_days, 400 }) |days| _ = try f.expire(days);
+    try std.testing.expect(!try deleted(pool, kept));
+    try f.delete("did:b", "9");
+    try f.sweep();
+    _ = try f.expire(0);
+    _ = try f.expire(keep_days - 1);
+    try std.testing.expect(!try deleted(pool, kept));
+    _ = try f.expire(1);
+    try std.testing.expect(try deleted(pool, kept));
+}
+
+fn deleted(pool: *pg.Pool, file: []const u8) !bool {
+    var row = (try pool.row("SELECT deleted_at IS NOT NULL FROM plyr_catalog.closed_files WHERE file_key = $1", .{file})).?;
+    defer row.deinit() catch {};
+    return row.get(bool, 0);
 }

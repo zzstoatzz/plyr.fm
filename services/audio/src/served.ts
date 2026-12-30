@@ -7,6 +7,8 @@
 //
 //   DELETE /v1/served/{file}?turn={number}   the same, for a file that isn't served: its bytes go for good
 //
+//   GET /v1/served/{file}                 how big the audio is and when it came (versions.ts)
+//
 // The ingester decides, from the public records that name a file (services/api/src/internal/delivery/
 // served_files.zig). Until it says delete, the bytes stay where they are; a small object beside them says whether they're served, so
 // changing back is one write.

@@ -94,7 +94,8 @@ test("a large upload's playback, original and manifest go together", async () =>
 test("only the ingester decides, and only about files served here", async () => {
   const file = await stored();
   expect((await say(file, false, 1, "someone-else")).status).toBe(401);
-  expect((await ask(`v1/served/${file}`)).status).toBe(405);
+  expect((await ask(`v1/served/${file}`)).status).toBe(401);
+  expect(await status(`v1/served/${file}`, { method: "POST", body: "{}", headers: { authorization: `Bearer ${token}` } })).toBe(405);
   for (const path of ["v1/served/uploads/x", `v1/served/media/${owner}/${upload}/original`, "v1/served/legacy-gated/x/y"])
     expect(await status(path, { method: "PUT", body: "{}", headers: { authorization: `Bearer ${token}` } })).toBe(404);
   for (const body of ["", "{}", '{"served":false}', '{"served":"no","turn":1}', '{"served":false,"turn":0}'])
