@@ -139,9 +139,20 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   }, hiddenTags);
 
   const audioIntent = useRef(0), wantsAudio = useRef(false);
+  /** What the player itself says when a song was asked for and nothing is heard, for the report. */
+  function noteSilence(event: string) {
+    const { timeControlStatus, reasonForWaitingToPlay, isBuffering } = player.currentStatus;
+    recordPlayback(event, { request: sequence.current, app: AppState.currentState, player: timeControlStatus, waitingFor: reasonForWaitingToPlay, buffering: isBuffering, loaded: player.isLoaded, position: player.currentTime });
+  }
   function startAudio() {
     wantsAudio.current = true; setHushed(undefined);
-    audioIntent.current++; clearTimeout(handoff.current); if (player.isLoaded && !player.playing) setStarting(sequence.current);
+    audioIntent.current++; clearTimeout(handoff.current);
+    if (player.isLoaded && !player.playing) {
+      const source = sequence.current, intent = audioIntent.current;
+      setStarting(source);
+      recordPlayback('asked to play', { request: source, app: AppState.currentState });
+      setTimeout(() => { if (source === sequence.current && intent === audioIntent.current && !player.playing && startupOver.current !== source) noteSilence('no sound yet'); }, 2_000);
+    }
     // a finished player stays at its end and play does nothing there, so play starts the track over
     if (player.isLoaded && player.duration > 0 && player.currentTime >= player.duration - 0.25) { const source = sequence.current, intent = audioIntent.current; void accounting.seekTo(0).then(() => { if (source === sequence.current && intent === audioIntent.current) player.play(); }); return; }
     player.play();
@@ -208,6 +219,10 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     return () => clearTimeout(timer);
   }, [starting, emittedStatus.playing]);
   useEffect(() => { player.volume = volume; }, [player, volume]);
+  useEffect(() => {
+    const change = AppState.addEventListener('change', state => recordPlayback('app', { state }));
+    return () => change.remove();
+  }, []);
   useEffect(() => { player.loop = !jam.jam && repeat === 'one'; }, [player, repeat, !!jam.jam]);
 
   // the audio in the player: which load put it there, and whether it waits unheard for the device that plays it now
@@ -514,6 +529,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     if (starting === null) return;
     const timeout = setTimeout(() => {
       if (starting !== sequence.current) return;
+      noteSilence('gave up on sound');
       player.pause();
       setStarting(null);
       if (!privateMode.current) console.warn('[playback] startup timeout', { request: starting, track: current?.id, loaded: player.isLoaded, position: player.currentTime });
