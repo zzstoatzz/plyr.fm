@@ -26,7 +26,7 @@ final class TryTests: XCTestCase {
 
   func check(_ ok: Bool, _ words: String) { say("\(ok ? "PASS" : "FAIL") \(words)"); XCTAssertTrue(ok, words) }
 
-  func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
+  func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", start)).firstMatch }
   var mini: XCUIElement { button("Open now playing") }
   var close: XCUIElement { app.buttons["Close"].firstMatch }
   func tab(_ word: String) -> XCUIElement { app.segmentedControls.buttons[word].firstMatch }
@@ -85,7 +85,7 @@ final class TryTests: XCTestCase {
     }
   }
 
-  func says(_ words: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+  func says(_ words: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", words)).firstMatch }
 
   func pick(_ opener: String, _ kind: String) {
     let open = button(opener)
@@ -103,37 +103,43 @@ final class TryTests: XCTestCase {
     sleep(1)
   }
 
+  /// The form's own upload button: the upload tab carries the same word.
+  var send: XCUIElement {
+    let all = app.buttons.matching(NSPredicate(format: "label ==[c] 'upload'")).allElementsBoundByIndex
+    return all.first { $0.frame.width > 90 && !$0.frame.isEmpty && $0.frame.minY != tab("home").frame.minY } ?? button("who can listen")
+  }
+  func up() { for _ in 0..<12 where !(send.label.lowercased() == "upload" && send.isHittable) { app.swipeUp(velocity: .slow) }; sleep(1); check(send.isEnabled, "upload is on"); send.tap() }
+
   let held = "too big for your account, so plyr.fm will hold this one for you."
 
   func test01Big() {
     launch(); visit("upload"); shot("upload")
     pick("Choose audio", "big"); shot("big-picked")
     check(says(held).exists, "a big file says plyr.fm holds it")
-    let closed = app.descendants(matching: .any)["people you name"].firstMatch
+    let closed = app.descendants(matching: .any)["anyone signed in"].firstMatch
     find(closed); closed.tap(); sleep(2)
     app.swipeUp(velocity: .slow); sleep(1)
     let refusal = says("closed tracks can be up to 100 MB for now.")
     check(refusal.waitForExistence(timeout: 5), "a big closed track is refused"); find(refusal); shot("big-closed")
-    check(!app.buttons["Upload"].firstMatch.isEnabled, "upload is off for it")
+    check(!send.isEnabled, "upload is off for it")
     let everyone = app.descendants(matching: .any)["everyone"].firstMatch
     for _ in 0..<6 where !everyone.isHittable { app.swipeDown(velocity: .slow) }
     everyone.tap(); sleep(2)
     check(!refusal.exists, "open again, the refusal goes")
-    let upload = app.buttons["Upload"].firstMatch
-    check(upload.isEnabled, "upload is on"); upload.tap(); sleep(12); shot("big-sent")
+    up(); sleep(15); app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); sleep(1); shot("big-sent")
   }
 
   func test02Small() {
     launch(); visit("upload")
     pick("Choose audio", "small"); shot("small-picked")
     check(!says(held).exists, "a small file says nothing")
-    app.buttons["Upload"].firstMatch.tap(); sleep(8); shot("small-sent")
+    up(); sleep(8); app.swipeDown(velocity: .fast); sleep(1); shot("small-sent")
   }
 
   func test03Refused() {
     launch(); visit("upload")
     pick("Choose audio", "refused")
-    app.buttons["Upload"].firstMatch.tap(); sleep(10); shot("refused-sent")
+    up(); sleep(10); app.swipeDown(velocity: .fast); sleep(1); shot("refused-sent")
   }
 
   func test04Album() {
@@ -141,5 +147,13 @@ final class TryTests: XCTestCase {
     pick("Choose files", "both"); shot("both-picked")
     let words = says("files over 100 MB are too big for your account, so plyr.fm will hold those for you.")
     check(words.waitForExistence(timeout: 5), "the album says so"); find(words); shot("album-note")
+    let name = app.textFields["Album name"].firstMatch
+    for _ in 0..<8 where !(name.exists && name.isHittable) { app.swipeDown(velocity: .slow) }
+    name.tap(); sleep(2)
+    let tip = app.buttons["Continue"].firstMatch
+    if tip.exists { tip.tap(); sleep(1) }
+    app.typeText("two sizes\n"); sleep(2)
+    let go = button("Upload album"); find(go)
+    check(go.isEnabled, "the album can go up"); go.tap(); sleep(15); shot("album-sent")
   }
 }
