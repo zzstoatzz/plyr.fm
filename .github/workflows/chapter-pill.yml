@@ -8,7 +8,6 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 7d5d6cc7b125e4a21dc5a3f428a30a92956bc996
-  APP_COMMIT: 750c5afd74ea53b40e969b832efbf81436b3368b
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -16,13 +15,15 @@ jobs:
   try:
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 60
+    env: { APP_COMMIT: '${{ matrix.app }}' }
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: dark, mac: macos-26, dark: '1', size: '', tests: test01Hold test02Browse }
-          - { name: light, mac: macos-15, dark: '', size: '', tests: test01Hold test03Keep }
-          - { name: large, mac: macos-15, dark: '1', size: 'accessibility-extra-large', tests: test01Hold }
+          - { name: dark, mac: macos-26, dark: '1', size: '', tests: test01Hold test02Browse, app: cbcb1d8c28ec5ab584e242cc113aaa5eeaeb7f4e }
+          - { name: light, mac: macos-15, dark: '', size: '', tests: test02Browse, app: cbcb1d8c28ec5ab584e242cc113aaa5eeaeb7f4e }
+          - { name: busy, mac: macos-15, dark: '1', size: '', tests: test02Browse, probe: busy, app: cbcb1d8c28ec5ab584e242cc113aaa5eeaeb7f4e }
+          - { name: busyold, mac: macos-15, dark: '1', size: '', tests: test02Browse, probe: busy, app: 750c5afd74ea53b40e969b832efbf81436b3368b }
     steps:
       - name: the newest Xcode 26
         run: |

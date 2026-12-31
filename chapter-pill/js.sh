@@ -17,7 +17,9 @@ edit('apps/ios/src/ChapterWheel.tsx', [
   ['lineActive.current = true; handlers', '(globalThis as any).finger?.({ x: event.absoluteX, y: event.absoluteY }); lineActive.current = true; handlers'],
   ['onFinalize: event => handlers.current.lineEnd(event.canceled && lineActive.current),', 'onFinalize: event => { (globalThis as any).finger?.(undefined); handlers.current.lineEnd(event.canceled && lineActive.current); },'],
   ['onUpdate: event => handlers.current.wheelMove(event.translationY, event.velocityY),', 'onUpdate: event => { (globalThis as any).finger?.({ x: event.absoluteX, y: event.absoluteY }); handlers.current.wheelMove(event.translationY, event.velocityY); },'],
-  ['onFinalize: event => handlers.current.wheelEnd(event.y),', 'onFinalize: event => { (globalThis as any).finger?.(undefined); handlers.current.wheelEnd(event.y); },'],
+  ['onFinalize: event => handlers.current.wheelEnd(event.y', 'onFinalize: event => [(globalThis as any).finger?.(undefined)] && handlers.current.wheelEnd(event.y'],
+  // a phone too busy to pass on a flick's moves: the pan never starts, so only its beginning and end arrive
+  ...(process.env.PROBE === 'busy' ? [["enabled: mode === 'browse', block: blocks, minDistance: 4", "enabled: mode === 'browse', block: blocks, minDistance: 400"]] : []),
 ]);
 edit('apps/ios/src/NowPlaying.tsx', [
   ['{wheel.pill}</PullRoot>', '{wheel.pill}</PullRoot><FingerDot />'],
