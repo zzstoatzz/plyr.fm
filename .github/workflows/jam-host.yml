@@ -14,6 +14,9 @@ env:
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
+concurrency:
+  group: jam-host
+  cancel-in-progress: true
 jobs:
   try:
     runs-on: macos-26
@@ -85,7 +88,8 @@ jobs:
         run: |
           (cd jam-host/uitests && xcodegen)
           xcodebuild build-for-testing -quiet -project jam-host/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
-      - run: ./jam-host/drive.sh "$RUNNER_TEMP/new.app"
+      - timeout-minutes: 28
+        run: ./jam-host/drive.sh "$RUNNER_TEMP/new.app"
         env:
           PART: ${{ matrix.part }}
           SONGS: 8

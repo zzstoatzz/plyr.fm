@@ -65,13 +65,13 @@ wire.on('upgrade', (request, socket, head) => {
 });
 
 const lines = []; let failed = 0;
-const log = words => { lines.push(words); console.log('TRY ' + words); };
+const log = words => { lines.push(words); console.log('TRY ' + new Date().toISOString().slice(11, 19) + ' ' + words); };
 const check = (ok, words) => { if (!ok) failed++; log((ok ? 'PASS ' : 'FAIL ') + words); };
 const until = async (test, seconds) => { const end = Date.now() + seconds * 1000; while (Date.now() < end) { try { const got = await test(); if (got) return got; } catch { /* not yet */ } await wait(200); } return false; };
 const hand = async word => { const from = told.length; hands.push(word); const how = await until(() => told.slice(from).find(said => said.startsWith(word)), 30); if (how !== word + ' ok') log('hands: ' + word + ' -> ' + how); return how === word + ' ok'; };
 const order = said => orders.push(said);
 let picture = 0;
-const photo = async (name, page) => { try { execFileSync('xcrun', ['simctl', 'io', device, 'screenshot', `${shots}/${String(++picture).padStart(2, '0')}-${name}-phone.png`], { stdio: 'ignore' }); } catch { /* without a phone */ } await page?.screenshot({ path: `${shots}/${String(picture).padStart(2, '0')}-${name}-laptop.png` }).catch(() => {}); };
+const photo = async (name, page) => { try { execFileSync('xcrun', ['simctl', 'io', device, 'screenshot', `${shots}/${String(++picture).padStart(2, '0')}-${name}-phone.png`], { stdio: 'ignore', timeout: 20000 }); } catch { /* without a phone */ } await page?.screenshot({ path: `${shots}/${String(picture).padStart(2, '0')}-${name}-laptop.png`, timeout: 15000 }).catch(() => {}); };
 /** What the browser plays, and how far it is from the phone right now. */
 const beside = page => page.evaluate(() => { const on = window.jamAudio.find(item => !item.paused); return { at: Date.now(), playing: !!on, position: (on ?? window.jamAudio.at(-1))?.currentTime ?? 0, title: document.querySelector('[data-testid="player-dock"] .title, [data-testid="player-dock"]')?.innerText.split('\n')[0] }; });
 const phoneNow = () => app.position + (app.playing ? (Date.now() - app.at) / 1000 : 0);
@@ -96,6 +96,8 @@ async function signIn(who) {
   for (let turn = 1; ; turn++) try { await who.page.goto(site + '/'); await who.signIn('/'); return; } catch (error) { if (turn === 3) throw error; log('signing in again'); }
 }
 
+// never waits forever: says how far it got and stops
+setTimeout(() => { log('FAIL stuck for good: ' + JSON.stringify(app)); fs.writeFileSync(shots + '/result.txt', lines.join('\n') + '\n'); process.exit(1); }, 18 * 60000);
 (async () => {
   const suffix = Date.now().toString(36), [ana, bo] = ['ana', 'bo'].map(name => name + '-' + suffix + '.test');
   const accounts = await fixtureAccounts([ana, bo].map(handle => handle.replace('.test', '')));
