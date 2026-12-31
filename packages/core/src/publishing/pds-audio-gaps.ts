@@ -2,8 +2,9 @@ import { PlainError } from '../plain-error.ts';
 import type { Did } from '../auth-state.ts';
 import { audioOrigin, serviceMediaUrl, uploadOrigin } from '../downloads/manifest.ts';
 import { rawCidDigest } from './audio-delivery.ts';
+import { pdsAudioLimit, refusedAsTooBig } from './pds-limit.ts';
 import { RepoResponseError, getRecord, listRecords, putRecord, repoOk, uploadRepoBlob, type RepoRpc } from './repo-rpc.ts';
-import { MAX_AUDIO_BYTES, canReplaceTrackAudio } from './track-audio.ts';
+import { canReplaceTrackAudio } from './track-audio.ts';
 
 /**
  * Tracks whose audio should be on the artist's PDS but isn't: either plyr.fm holds the only copy
@@ -23,7 +24,7 @@ export interface AudioGap {
   blobCid?: string;
   /** bytes of the copy that would go to the PDS, when known */
   sizeBytes?: number;
-  /** over the 100 MB a track can keep on a PDS, so plyr.fm keeps it */
+  /** over what this PDS takes for a track (`pdsAudioLimit`), so plyr.fm keeps it */
   tooBig: boolean;
 }
 
@@ -134,6 +135,7 @@ export async function findAudioGaps(ctx: GapContext, signal?: AbortSignal): Prom
     cursor = result.cursor;
     if (!cursor || !result.records.length) break;
   }
+  const limit = await pdsAudioLimit(ctx.rpc);
   const gaps: (AudioGap & { order: number })[] = [];
   const work = records.flatMap((record, order) => {
     const gap = recordGap(record.value);
@@ -155,7 +157,7 @@ export async function findAudioGaps(ctx: GapContext, signal?: AbortSignal): Prom
     }
     try {
       const copy = await plyrCopy(record.value.audioUrl as string, fetcher, signal);
-      gaps.push({ ...base, kind: 'only-plyr', sizeBytes: copy.sizeBytes, tooBig: (copy.sizeBytes ?? 0) > MAX_AUDIO_BYTES });
+      gaps.push({ ...base, kind: 'only-plyr', sizeBytes: copy.sizeBytes, tooBig: (copy.sizeBytes ?? 0) > limit });
     } catch (failure) {
       if (signal?.aborted) throw failure;
       // no reachable copy: nothing this prompt could move
@@ -251,12 +253,13 @@ export async function moveAudioGap(ctx: GapContext, gap: AudioGap, { onProgress,
   if (now?.kind !== 'only-plyr') return 'already';
   const audioUrl = current.value.audioUrl as string;
   const copy = await plyrCopy(audioUrl, fetcher, signal);
-  if ((copy.sizeBytes ?? 0) > MAX_AUDIO_BYTES) return 'too-big';
+  const limit = await pdsAudioLimit(ctx.rpc);
+  if ((copy.sizeBytes ?? 0) > limit) return 'too-big';
   check();
   const response = await fetcher(copy.url, { signal, credentials: 'omit', cache: 'no-store' });
   if (!response.ok) throw new PlainError('the plyr.fm copy is unavailable.');
   let bytes: ArrayBuffer;
-  try { bytes = await readBytes(response, onProgress, copy.sizeBytes, MAX_AUDIO_BYTES); }
+  try { bytes = await readBytes(response, onProgress, copy.sizeBytes, limit); }
   catch (failure) { if (failure instanceof TooBig) return 'too-big'; throw failure; }
   if (copy.sizeBytes && bytes.byteLength !== copy.sizeBytes) throw new PlainError('the download was cut short. try again.');
   const contentType = copy.contentType?.split(';')[0].trim() || response.headers.get('content-type') || 'audio/mpeg';
@@ -265,7 +268,7 @@ export async function moveAudioGap(ctx: GapContext, gap: AudioGap, { onProgress,
   try {
     blob = (await repoOk(uploadRepoBlob(ctx.rpc, { input: bytes, headers: { 'content-type': contentType } }))).blob;
   } catch (failure) {
-    if (failure instanceof RepoResponseError && (failure.status === 413 || /too ?large/i.test(failure.error))) return 'too-big';
+    if (refusedAsTooBig(failure)) return 'too-big';
     throw failure;
   }
   for (let attempt = 0; attempt < 2; attempt++) {

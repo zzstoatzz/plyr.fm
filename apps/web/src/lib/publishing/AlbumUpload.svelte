@@ -21,6 +21,8 @@
   import { RepoResponseError } from '@plyr/next-core/publishing/repo-rpc';
   import { PUBLIC_AUDIO_FORMATS } from '@plyr/next-core/publishing/upload-model';
   import { phaseWord, reasonWord } from '@plyr/next-core/publishing/upload-pill';
+  import { limitLabel, pdsAudioLimit } from '@plyr/next-core/publishing/pds-limit';
+  import { MAX_AUDIO_BYTES } from '@plyr/next-core/publishing/track-audio';
   import { needsPlyrStorage, originalOnPds, uploadInProgress } from '@plyr/next-core/publishing/upload-queue-model';
   import { api } from '$lib/api';
   import { auth } from '$lib/auth';
@@ -82,11 +84,14 @@
   let albums = $state<string[]>([]);
   let artistName = $state<string>();
   let artist = $derived(artistName || account.handle || owner);
-  let usesStorage = $derived(selections.some(item => needsPlyrStorage(item.file, access.closed)));
+  // what this account's PDS takes, asked once files are picked
+  let pdsLimit = $state(MAX_AUDIO_BYTES);
+  $effect(() => { if ((selections.length || plan) && account.rpc) void pdsAudioLimit(account.rpc).then(limit => { pdsLimit = limit; }); });
+  let usesStorage = $derived(selections.some(item => needsPlyrStorage(item.file, access.closed, pdsLimit)));
   // agreeing is only asked when plyr.fm would hold a file's sole copy; smaller originals stay on the artist's PDS
-  let soleCopies = $derived(!access.closed && selections.some(item => !originalOnPds(item.file)));
+  let soleCopies = $derived(!access.closed && selections.some(item => !originalOnPds(item.file, pdsLimit)));
   const canClose = $derived(account.closing && account.policyEditing);
-  const tooBig = $derived(access.closed ? closedAlbumProblem(selections.map(item => item.file)) : undefined);
+  const tooBig = $derived(access.closed ? closedAlbumProblem(selections.map(item => item.file), pdsLimit) : undefined);
   const needsSignIn = $derived((usesStorage && !account.uploadStorage) || (access.closed && !canClose));
   let plan = $state.raw<AlbumUploadPlan>();
   let songs = $state.raw<Song[]>([]);
@@ -301,7 +306,7 @@
     try {
       const audio = canonicalAudioFile(file);
       const input = reattachQueuedUpload(slot, audio);
-      if (needsPlyrStorage(audio, !!slot.waysIn) && !account.uploadStorage) throw new PlainError('sign in again to allow plyr.fm storage.');
+      if (needsPlyrStorage(audio, !!slot.waysIn, pdsLimit) && !account.uploadStorage) throw new PlainError('sign in again to allow plyr.fm storage.');
       if (slot.waysIn && !canClose) throw new PlainError('sign in again to allow closing your tracks.');
       await albumUploads.withLock(owner, async () => {
         if ((await albumUploads.load(owner))?.id !== planId) throw new PlainError('this album upload has already changed. refresh and try again.');
@@ -503,7 +508,7 @@
                     void reattach(song.slot, file);
                   }} />
                 </label>
-                {#if song.slot.waysIn ? !canClose : needsPlyrStorage(song.slot.audio) && !account.uploadStorage}<a href={signInPath}>sign in again</a>{/if}
+                {#if song.slot.waysIn ? !canClose : needsPlyrStorage(song.slot.audio, false, pdsLimit) && !account.uploadStorage}<a href={signInPath}>sign in again</a>{/if}
               {:else if song.state === 'recover'}
                 <a href={resolve('/(app)/upload')}>open upload recovery</a>
               {/if}
@@ -559,7 +564,7 @@
           <button type="button" class="chip action" onclick={() => guard.leave(startOver)}><Icon name="remove" size={15} />start over</button>
         </div>
         {#if usesStorage}
-          {#if soleCopies}<p class="held"><Icon name="info" size={15} />files over 100 MB are too big for your account, so plyr.fm will hold those for you.</p>{/if}
+          {#if soleCopies}<p class="held"><Icon name="info" size={15} />files over {limitLabel(pdsLimit)} are too big for your account, so plyr.fm will hold those for you.</p>{/if}
         {/if}
       </aside>
       <div class="main">

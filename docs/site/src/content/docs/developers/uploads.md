@@ -52,7 +52,8 @@ storage answers `403` with `{"error":"TermsRequired"}`.
 | wav, flac, aiff, ogg, webm, over 100 MB | plyr.fm storage, which keeps the original and makes the mp3 |
 
 100 MB here is 104,857,600 bytes, the most the track lexicon allows in
-`audioBlob`. some PDSes take less.
+`audioBlob`. some PDSes take less: `blobUploadLimit` in
+`com.atproto.server.describeServer` says how much. past that, use storage.
 
 storage takes files up to 1,536 MiB (1,610,612,736 bytes). a long DJ set
 recording almost always goes through storage.
