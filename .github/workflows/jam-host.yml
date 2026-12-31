@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   OLD: f03903caddcc788e3d0540b955629d8f628a6d06
-  NEW: a18d149cff577d5fd281ab45f9e36736a18e0059
+  NEW: a22faa79f79c07ce66f9f91fc25111faafac6a0c
   WEB: 72a873ed6087bad3596b2ce3690743949009ce72
   SERVICE: 20ce7f953696b52800ea0402f3f63a5991dc2a54
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
@@ -58,6 +58,7 @@ jobs:
           cd "$RUNNER_TEMP/web"; bun install --frozen-lockfile > /dev/null
           sed -i '' -e 's/duration_seconds: 120 + index \* 31/duration_seconds: 40/' -e 's/length: 9 }/length: 14 }/' -e 's/8000 \* 240 \* 2/8000 * 40 * 2/' apps/web/scripts/fixture-catalog.cjs
           grep -c 'duration_seconds: 40\|8000 \* 40 \* 2' apps/web/scripts/fixture-catalog.cjs
+          sed -i '' "s#stdio: 'ignore' }#stdio: ['ignore', 'inherit', 'inherit'] }#" apps/web/scripts/check-jam-people.cjs
           cd apps/web; bun run build > "$RUNNER_TEMP/web.log" 2>&1 || { tail -20 "$RUNNER_TEMP/web.log"; exit 1; }
           npx playwright install chromium | tail -1
       - id: shell

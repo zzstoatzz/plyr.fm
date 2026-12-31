@@ -109,7 +109,10 @@ setTimeout(() => { log('FAIL stuck for good: ' + JSON.stringify(app)); fs.writeF
   const accounts = await fixtureAccounts([ana, bo].map(handle => handle.replace('.test', '')));
   const signed = await (await fetch('http://127.0.0.1:5197/xrpc/com.atproto.server.createSession', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identifier: ana, password: accounts[ana].pass }) })).json();
   session = { did: signed.did, token: signed.accessJwt };
-  const running = servers(); await wait(1000); wire.listen(5299);
+  const running = servers();
+  setInterval(async () => { const from = Date.now(); await fetch('http://127.0.0.1:5197/xrpc/com.atproto.server.describeServer', { signal: AbortSignal.timeout(20000) }).catch(() => {}); const took = Date.now() - from; if (took > 3000) log(`the account server took ${took} ms`); }, 5000).unref();
+  for (const port of [5311, 5312]) setInterval(async () => { const from = Date.now(); await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(20000) }).catch(() => {}); const took = Date.now() - from; if (took > 3000) log(`jams server ${port} took ${took} ms`); }, 5000).unref();
+  setInterval(() => { const from = Date.now(); setTimeout(() => { const late = Date.now() - from - 500; if (late > 2000) log(`this whole machine stood still for ${late} ms, load ${require('node:os').loadavg()[0].toFixed(1)}`); }, 500); }, 1000).unref(); await wait(1000); wire.listen(5299);
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const desk = { viewport: { width: 1100, height: 800 }, colorScheme: 'light' };
   const host = accounts[ana].did, link = key => '/jam/' + encodeURIComponent(host + '~' + key);
@@ -185,6 +188,7 @@ setTimeout(() => { log('FAIL stuck for good: ' + JSON.stringify(app)); fs.writeF
       order({ do: 'leave' });
       check(!!await until(() => page.getByText('the music stopped and everyone went home.').isVisible(), 20), 'the host left on the phone, and the guest sees that the jam is over');
       check(!(await beside(page)).playing, 'and hears nothing'); await photo('over', page); }
+    if (!OLD) { order({ do: 'expand' }); await wait(6000); await photo('now-playing'); }
     for (const error of guest.errors) check(false, 'the guest’s page broke: ' + error);
   } catch (error) { check(false, 'stopped: ' + error.stack); await photo('stopped'); }
   hands.push('end'); await wait(3000);

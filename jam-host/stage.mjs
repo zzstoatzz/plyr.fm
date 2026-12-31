@@ -38,6 +38,7 @@ import { api } from './api-client';
 import { getAuth } from './auth-state';
 import { usePlayback, usePlaybackClock } from './playback';
 import { startJam } from './jam/session';
+import { playerSheet } from './player-sheet';
 const problems: string[] = [];
 export function RigWire() {
   const player = usePlayback(), clock = usePlaybackClock();
@@ -52,6 +53,7 @@ export function RigWire() {
       if (said.do === 'pause') player.setPlaying(false);
       if (said.do === 'seek') player.seek(said.to);
       if (said.do === 'next') player.next();
+      if (said.do === 'expand') playerSheet.expand?.();
       if (said.do === 'leave') player.leaveJam();
     };
     void (async () => {
