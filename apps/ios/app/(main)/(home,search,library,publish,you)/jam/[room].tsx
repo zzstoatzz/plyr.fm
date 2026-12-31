@@ -79,7 +79,7 @@ export default function JamRoom() {
     finally { setBusy(false); }
   }
 
-  if (!key) return <Page title="jam">
+  if (!key) return <Page>
     <Copy>this jam link doesn’t work. ask whoever sent it for a new one.</Copy>
     <Action label="go home" href="/" />
   </Page>;

@@ -34,8 +34,8 @@ export function DeleteAccount() {
     }
   }
 
-  if (!auth.did) return <Page title="delete account"><SignInPrompt to="/delete-account">you’re signed out. sign in to delete your plyr.fm account.</SignInPrompt></Page>;
-  return <Page title="delete account" testID="delete-account-page">
+  if (!auth.did) return <Page><SignInPrompt to="/delete-account">you’re signed out. sign in to delete your plyr.fm account.</SignInPrompt></Page>;
+  return <Page testID="delete-account-page">
     <Copy>this deletes your plyr.fm account: your tracks, albums, playlists, likes, comments and settings come off plyr.fm for good. it can’t be undone.</Copy>
     <Copy>your @{auth.handle ?? 'handle'} login stays with whoever hosts it, since other apps may use it too. to delete that as well, ask your host after this.</Copy>
     <View style={{ gap: 10 }}>

@@ -7,7 +7,7 @@ import { WaveLoading } from '../../../src/WaveLoading';
 
 export default function GetPaidRoute() {
   const { did, ready } = useAuth();
-  if (!ready) return <Page title="get paid"><WaveLoading label="loading your account" /></Page>;
+  if (!ready) return <Page><WaveLoading label="loading your account" /></Page>;
   if (!did) return <Login />;
-  return <Page title="get paid"><View><SellCard key={did} did={did} alwaysOpen /></View></Page>;
+  return <Page><View><SellCard key={did} did={did} alwaysOpen /></View></Page>;
 }

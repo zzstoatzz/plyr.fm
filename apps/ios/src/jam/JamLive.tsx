@@ -54,7 +54,6 @@ export function JamLive({ jam, path }: { jam: ActiveJam; path: string }) {
       <ScrollView alwaysBounceVertical={false} contentContainerStyle={styles.page}>
         <View style={theme.large ? styles.stacked : styles.header}>
           <View style={{ flexGrow: 1, flexShrink: 1 }}>
-            <Text accessibilityRole="header" style={{ color: theme.text, fontFamily: theme.fontFamily, fontSize: 24 * theme.scale, fontWeight: '800', letterSpacing: -0.5 }}>jam</Text>
             <Text accessibilityLiveRegion="polite" numberOfLines={2} style={quiet}>{status}</Text>
           </View>
           <Pressable accessibilityRole="button" onPress={() => player.leaveJam()} style={styles.leave}><Text style={[quiet, { fontSize: 15 * theme.scale }]}>leave jam</Text></Pressable>
@@ -103,7 +102,7 @@ const GAP = 10;
 const styles = StyleSheet.create({
   // the page fades out for 40 above the player
   page: { flexGrow: 1, paddingHorizontal: 16, paddingBottom: 40, gap: 12 },
-  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   stacked: { alignItems: 'flex-start' },
   leave: { minHeight: 44, justifyContent: 'center' },
   needs: { gap: 10 },

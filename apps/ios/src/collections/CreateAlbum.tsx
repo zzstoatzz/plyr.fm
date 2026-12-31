@@ -40,7 +40,7 @@ export default function CreateAlbum() {
   const auth = useAuth();
   const [session, setSession] = useState({ rpc: auth.rpc, version: 0 });
   if (session.rpc !== auth.rpc) setSession({ rpc: auth.rpc, version: session.version + 1 });
-  return <Page title="upload album">
+  return <Page>
     {!auth.ready ? <Status loading /> : !auth.did ? <SignInPrompt to="/create-album">sign in to upload an album.</SignInPrompt>
       : <NewAlbum key={`${auth.did}:${session.version}`} auth={auth} did={auth.did} />}
   </Page>;
