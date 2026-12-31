@@ -155,9 +155,10 @@ async function check(browser, accounts, width, scheme) {
     const blob = coversGone ? undefined : await fetch(pds + 'com.atproto.sync.getBlob?' + new URLSearchParams({ did, cid: url.pathname.split('/').at(-1) }));
     return blob?.ok ? route.fulfill({ body: Buffer.from(await blob.arrayBuffer()), contentType: blob.headers.get('content-type') }) : route.fulfill({ status: 404 });
   });
-  let goneTrack = false;
-  await context.route('https://pds.fixture.test/xrpc/com.atproto.repo.getRecord?*', route => {
+  let goneTrack = false, slowRead;
+  await context.route('https://pds.fixture.test/xrpc/com.atproto.repo.getRecord?*', async route => {
     const url = new URL(route.request().url());
+    if (url.searchParams.get('collection') === listCollection) await slowRead?.promise;
     if (!goneTrack || url.searchParams.get('collection') !== trackCollection) return route.fallback();
     return route.fulfill({ status: 400, json: { error: 'RecordNotFound', message: 'gone' } });
   });
@@ -312,7 +313,16 @@ async function check(browser, accounts, width, scheme) {
     await until(async () => (await list(likeCollection)).records.length === 0);
 
     await page.goto(origin + '/playlist/' + itemId('playlist', playlistUri));
+    // the rows move before what's saved has been read; only saving waits for it
+    slowRead = Promise.withResolvers();
     await button('edit playlist').click();
+    await dragOnto('Beta', 'Alpha');
+    assert.deepEqual(await order(), ['Beta', 'Alpha'], 'a drag straight after pressing edit counts');
+    assert.ok(await button('save').isDisabled());
+    slowRead.resolve();
+    await page.waitForFunction(() => [...document.querySelectorAll('main button')].some(node => node.textContent.trim() === 'save' && node.offsetParent && !node.disabled));
+    assert.deepEqual(await order(), ['Beta', 'Alpha'], 'and is kept once the read arrives');
+    await dragOnto('Alpha', 'Beta');
     await main.getByRole('textbox', { name: 'playlist name' }).fill('Their order');
     // a version of a track the playlist doesn't name is still that track
     assert.deepEqual(await order(), ['Alpha', 'Beta']);

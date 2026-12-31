@@ -27,3 +27,19 @@ export function playlistSteps(subjects: readonly string[], entries: readonly Alb
   const moved = kept.some((entry, index) => entry !== [...kept].sort((a, b) => a - b)[index]);
   return { removed, order: moved ? kept.map(entry => subjects[entry]) : undefined };
 }
+
+/** One name per place in a list, so a track that is in there twice is two rows. */
+export function placeKeys(uris: readonly string[]): string[] {
+  const seen = new Map<string, number>();
+  return uris.map(uri => { const at = seen.get(uri) ?? 0; seen.set(uri, at + 1); return `${uri}#${at}`; });
+}
+
+/** A draft begun on `held`, carried onto what turned out to be saved: what was moved, removed or added stays so, and tracks only `saved` has join the end. */
+export function carryEntries(held: readonly string[], saved: readonly string[], entries: readonly AlbumEntry[]): AlbumEntry[] {
+  const before = placeKeys(held), now = placeKeys(saved), places = new Map(now.map((key, index) => [key, index]));
+  const carried = entries.flatMap((entry): AlbumEntry[] => {
+    const place = places.get(typeof entry === 'number' ? before[entry] : `${entry.record.uri}#0`);
+    return place !== undefined ? [place] : typeof entry === 'number' ? [] : [entry];
+  });
+  return [...carried, ...now.flatMap((key, index) => before.includes(key) || carried.includes(index) ? [] : [index])];
+}

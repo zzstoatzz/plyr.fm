@@ -208,7 +208,7 @@
 				{#if draft.confirming}
 					<p class="sure">delete this {list.object}? {list.object === 'album' ? 'its tracks stay published.' : 'the tracks in it stay where they are.'}</p>
 					<div class="actions deleting">
-						<button type="button" class="hero-pill danger" disabled={!!draft.busy} onclick={draft.delete}>{draft.busy === 'deleting' ? 'deleting…' : 'delete it'}</button>
+						<button type="button" class="hero-pill danger" disabled={!draft.ready || !!draft.busy} onclick={draft.delete}>{draft.busy === 'deleting' ? 'deleting…' : 'delete it'}</button>
 						<button type="button" class="hero-pill keep" disabled={!!draft.busy} onclick={async () => { draft.confirming = false; await tick(); focusOn('.delete'); }}>keep {list.object}</button>
 					</div>
 				{:else}<button type="button" class="text-button edit delete" disabled={draft.locked} onclick={async () => { draft.confirming = true; await tick(); focusOn('.keep'); }}>delete {list.object}</button>{/if}

@@ -2,7 +2,7 @@ import { tick } from 'svelte';
 import { goto } from '$app/navigation';
 import { trackIdFromUri, type AwaitStatus, type ListDetail, type Track } from '@plyr/next-core/api';
 import type { AlbumEntry } from '@plyr/next-core/collections/album-membership';
-import { draftChanged, playlistItems } from '@plyr/next-core/collections/collection-draft';
+import { carryEntries, draftChanged, placeKeys, playlistItems } from '@plyr/next-core/collections/collection-draft';
 import { CollectionOrderConflict, CollectionOrderUnconfirmed, type CollectionRevision } from '@plyr/next-core/collections/collection-order';
 import { moveItem } from '@plyr/next-core/behaviors/reorder';
 import { sayFailure } from '@plyr/next-core/plain-error';
@@ -49,14 +49,12 @@ export function editCollection({ account, list, hidden, saved }: {
 	let problem = $state('');
 
 	const uriOf = (entry: AlbumEntry) => typeof entry === 'number' ? held[entry] : entry.record.uri;
-	const keys = $derived.by(() => {
-		const seen = new Map<string, number>();
-		return held.map(uri => { const at = seen.get(uri) ?? 0; seen.set(uri, at + 1); return `${uri}#${at}`; });
-	});
+	const keys = $derived(placeKeys(held));
 	const rows = $derived(entries.map(entry => typeof entry === 'number'
 		? { key: keys[entry], track: known.get(held[entry]) ?? null } : { key: `${entry.record.uri}#0`, track: entry }));
 	const changed = $derived(draftChanged({ name, entries, cover: !!cover }, { name: savedName, count: held.length }));
-	const locked = $derived(!ready || !!busy || !!problem || confirming);
+	// the rows move from the start; only saving and deleting wait for the record
+	const locked = $derived(!!busy || !!problem || confirming);
 
 	async function load() {
 		problem = '';
@@ -90,8 +88,9 @@ export function editCollection({ account, list, hidden, saved }: {
 			// a name typed while this was on its way stays
 			if (name === savedName) name = title;
 			savedName = title;
+			// what was moved, taken out or added while it was on its way stays that way
+			entries = carryEntries(held, uris, entries);
 			held = uris;
-			entries = uris.map((_, index) => index);
 			ready = true;
 		} catch (failure) {
 			if (current()) problem = sayFailure(failure, `could not open this ${noun}.`);
@@ -100,7 +99,7 @@ export function editCollection({ account, list, hidden, saved }: {
 	void load();
 
 	async function save() {
-		if (locked || coverPending || !changed || !name.trim() || !current()) return;
+		if (!ready || locked || coverPending || !changed || !name.trim() || !current()) return;
 		busy = 'saving';
 		try {
 			if (space) {
@@ -124,7 +123,7 @@ export function editCollection({ account, list, hidden, saved }: {
 	}
 
 	async function remove() {
-		if (busy || !confirming || !current()) return;
+		if (!ready || busy || !confirming || !current()) return;
 		busy = 'deleting';
 		try {
 			if (space) {
@@ -160,7 +159,8 @@ export function editCollection({ account, list, hidden, saved }: {
 		get gone() { return gone; },
 		get problem() { return problem; },
 		get full() { return entries.length >= 500; },
-		get canSave() { return changed && !locked && !coverPending && !!name.trim(); },
+		get ready() { return ready; },
+		get canSave() { return ready && changed && !locked && !coverPending && !!name.trim(); },
 		/** every track in it, by address */
 		get uris() { return new Set(entries.map(uriOf)); },
 		move: (from: number, to: number) => { if (!locked) entries = moveItem(entries, from, to); },
@@ -172,7 +172,7 @@ export function editCollection({ account, list, hidden, saved }: {
 			entries = [...entries, before >= 0 ? before : track];
 		},
 		/** starts over from what is saved now, dropping the draft */
-		restart() { cover = undefined; name = savedName; confirming = false; void load(); },
+		restart() { cover = undefined; name = savedName; entries = held.map((_, index) => index); confirming = false; void load(); },
 		save, delete: remove,
 		stop() { live = false; }
 	};
