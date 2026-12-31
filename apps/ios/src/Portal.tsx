@@ -275,7 +275,7 @@ function AccountPortal({ did, handle }: { did: string; handle: string | null }) 
         </Text>}
       </View>
       {accounts && <AccountSheet close={() => setAccounts(false)} />}
-      <View style={styles.tools}>
+      <View style={[styles.tools, theme.large && { flexDirection: 'column' }]}>
         <Tool primary icon={UploadSimple} label="upload" href="/(main)/(publish)/upload" />
         <Tool icon={CurrencyCircleDollar} label="get paid" accessibilityLabel={`get paid, ${paidStatus || 'not set up yet'}`} href="/get-paid" dot={!!paidStatus} />
         <Tool icon={ShareNetwork} label="share" accessibilityLabel="share your page" onPress={() => void shareLink(publicPath)} />
@@ -363,9 +363,9 @@ function Tool({ icon: Glyph, label, accessibilityLabel, href, onPress, primary =
   // `<Link asChild>` drops style functions, so the tile keeps its own pressed state and passes one flat object.
   const body = <Pressable accessibilityRole={href ? 'link' : 'button'} accessibilityLabel={accessibilityLabel ?? label} onPress={onPress}
     onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
-    style={StyleSheet.flatten([styles.tool, { borderColor: primary ? theme.accent : theme.hairline, backgroundColor: primary ? theme.accent : pressed ? theme.hover : theme.surface, opacity: pressed && primary ? 0.85 : 1 }])}>
-    <Glyph size={22} color={primary ? ink : theme.accent} />
-    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: ink, fontFamily: theme.fontFamily, fontSize: 12.5 * theme.scale, fontWeight: '700' }}>{label}</Text>
+    style={StyleSheet.flatten([styles.tool, theme.large && styles.wideTool, { borderColor: primary ? theme.accent : theme.hairline, backgroundColor: primary ? theme.accent : pressed ? theme.hover : theme.surface, opacity: pressed && primary ? 0.85 : 1 }])}>
+    <Glyph size={theme.grow(22)} color={primary ? ink : theme.accent} />
+    <Text numberOfLines={1} adjustsFontSizeToFit={!theme.large} minimumFontScale={0.75} style={{ color: ink, fontFamily: theme.fontFamily, fontSize: 12.5 * theme.scale, fontWeight: '700' }}>{label}</Text>
     {dot && <View style={styles.dot} />}
   </Pressable>;
   return href ? <Link href={href} asChild>{body}</Link> : body;
@@ -381,7 +381,7 @@ function Chip({ label, accessibilityLabel, selected, onPress, icon: Glyph, menu 
     onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1,
       borderColor: selected ? theme.accent : theme.line, backgroundColor: selected ? theme.accent + '2e' : pressed ? theme.hover : 'transparent' })}>
     {Glyph && <Glyph size={14} color={selected ? theme.text : theme.muted} />}
-    <Text numberOfLines={1} style={{ color: selected ? theme.text : theme.muted, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: selected ? '700' : '500', maxWidth: 160 }}>{label}</Text>
+    <Text numberOfLines={1} style={{ color: selected ? theme.text : theme.muted, fontFamily: theme.fontFamily, fontSize: 14 * theme.scale, fontWeight: selected ? '700' : '500', maxWidth: theme.large ? undefined : 160 }}>{label}</Text>
     {menu && <CaretDown size={12} color={theme.muted} />}
   </Pressable>;
 }
@@ -413,6 +413,7 @@ const styles = StyleSheet.create({
   editProfile: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1 },
   segments: { flexDirection: 'row', padding: 2, borderRadius: 11, borderWidth: StyleSheet.hairlineWidth },
   tool: { flex: 1, minWidth: 0, height: 66, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center', gap: 5 },
+  wideTool: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', height: undefined, minHeight: 66, paddingVertical: 10, paddingHorizontal: 14, flexDirection: 'row', gap: 12 },
   dot: { position: 'absolute', top: 8, right: 9, width: 7, height: 7, borderRadius: 4, backgroundColor: '#4fc37a' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 6, borderRadius: 12, borderWidth: 1 },
 });

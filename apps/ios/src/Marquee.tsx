@@ -27,14 +27,17 @@ export function Marquee({ text, style, testID, accessibilityRole }: { text: stri
   const width = Math.ceil(natural) + 1;
   return <View testID={testID} accessible={!!accessibilityRole} accessibilityRole={accessibilityRole} accessibilityLabel={accessibilityRole && text} style={styles.box} onLayout={event => setBox(event.nativeEvent.layout.width)}>
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.ruler}>
-      <Text style={[style, styles.measured]} onLayout={event => setNatural(event.nativeEvent.layout.width)}>{text}</Text>
+      <Text {...one} style={[style, styles.measured]} onLayout={event => setNatural(event.nativeEvent.layout.width)}>{text}</Text>
     </View>
     {plan ? <Animated.View style={[styles.row, { width: width * 2 + plan.gap, transform: [{ translateX: offset }] }]}>
-      <Text numberOfLines={1} style={[style, { width }]}>{text}</Text>
-      <Text numberOfLines={1} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[style, { width, marginLeft: plan.gap }]}>{text}</Text>
-    </Animated.View> : <Text numberOfLines={1} style={style}>{text}</Text>}
+      <Text {...one} style={[style, { width }]}>{text}</Text>
+      <Text {...one} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[style, { width, marginLeft: plan.gap }]}>{text}</Text>
+    </Animated.View> : <Text {...one} style={style}>{text}</Text>}
   </View>;
 }
+
+// it glides instead of wrapping, so it stops growing where a line would hold only a word
+const one = { numberOfLines: 1, maxFontSizeMultiplier: 2 } as const;
 
 const styles = StyleSheet.create({
   box: { overflow: 'hidden', flexShrink: 1, minWidth: 0, maxWidth: '100%' },

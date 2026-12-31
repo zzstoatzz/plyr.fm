@@ -7,9 +7,6 @@ export function jamWith(people: readonly string[], count: number, me: string | n
 	return more > 0 ? `jam with ${first} +${more}` : `jam with ${first}`;
 }
 
-/** Who added a track to a jam, from the key the jams service gives it. Jams from before it did say nothing. */
-export const addedBy = (key: string | undefined): string | undefined => /^(did:[a-z]+:[^/]+)\//.exec(key ?? '')?.[1];
-
 /** Everyone in the jam: "you, mara and theo", or the first two and how many more. */
 export function jamPeople(names: readonly string[], count: number): string {
 	if (count < 2) return 'nobody else is here yet';

@@ -26,7 +26,7 @@ function usePlayFrom(track: Track, onPlay: Play) {
   return useCallback((seconds: number) => {
     if (loaded) { player.seek(seconds); if (!player.status.playing) player.setPlaying(true); return; }
     onPlay(track);
-    setPending(seconds);
+    if (!player.jam) setPending(seconds);
   }, [loaded, player, onPlay, track]);
 }
 

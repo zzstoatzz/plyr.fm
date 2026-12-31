@@ -45,9 +45,9 @@ export function PlayingElsewhereBar({ openList }: { openList: () => void }) {
   if (!elsewhere) return null;
   const name = deviceName(elsewhere.label);
   const state = elsewhere.playing ? 'playing' : 'paused';
-  return <View testID="playing-elsewhere" style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 14, backgroundColor: theme.accent }}>
+  return <View testID="playing-elsewhere" style={{ flexDirection: theme.large ? 'column' : 'row', alignItems: theme.large ? 'stretch' : 'center', borderRadius: 14, backgroundColor: theme.accent }}>
     <Pressable accessibilityRole="button" accessibilityLabel={`${state} on ${name}. choose where to listen`} onPress={openList}
-      style={{ flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14 }}>
+      style={{ flexGrow: 1, flexShrink: 1, flexBasis: theme.large ? 'auto' : 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14 }}>
       <Devices size={20} color={theme.onAccent} flat />
       <Text numberOfLines={1} style={{ flex: 1, color: theme.onAccent, fontSize: 15 * theme.scale }}>{state} on <Text style={{ fontWeight: '700', color: theme.onAccent }}>{name}</Text></Text>
     </Pressable>

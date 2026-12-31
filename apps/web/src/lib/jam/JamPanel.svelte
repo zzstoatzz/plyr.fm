@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { linkIsFor, whoCanJoin, type JamGuest } from '@plyr/next-core/jam-hosting';
+	import { NEW_JAMS_RECORD } from '@plyr/next-core/jam-records';
 	import { sayFailure } from '@plyr/next-core/plain-error';
 	import { resolveHandle } from '@plyr/next-core/auth-state';
 	import { auth, login } from '$lib/auth';
@@ -91,7 +92,7 @@
 	{#if !account.did}
 		<p>hear the same thing at the same time.</p>
 		<a class="hero-pill primary" href={'/login?return_to=' + encodeURIComponent(here)}>sign in to start a jam</a>
-	{:else if !account.jamSpace}
+	{:else if !account.jamSpace || !jam && NEW_JAMS_RECORD && !account.jamRecords}
 		<p>allow plyr.fm to create and join jams with this account.</p>
 		<button class="hero-pill primary" type="button" onclick={() => run('grant', () => login(account.did!, false, here), 'couldn’t open sign-in. try again.')}>allow jams</button>
 	{:else if !jam && !starting}

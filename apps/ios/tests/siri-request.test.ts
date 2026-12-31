@@ -52,5 +52,5 @@ test('"play plyr.fm" carries on with what is loaded, or starts keep playing', as
   const fresh = await siriPlay(api(), { id: '2', kind: 'keep-playing' }, { loaded: false, keepPlaying });
   assert.ok(!('resume' in fresh));
   assert.deepEqual(fresh.queue.map(t => t.id), ['k1', 'k2']);
-  assert.equal(fresh.label, 'keep playing');
+  assert.equal(fresh.label, 'your suggestions');
 });

@@ -8,6 +8,7 @@ import { artistName, Row, type Play } from './CatalogPieces';
 import { formatDuration } from './home-state';
 import { PlayGlyph as PlayIcon } from './PlayerGlyph';
 import { PlayingWave } from './PlayingWave';
+import { AddGlyph } from './jam/AddGlyph';
 import { useTrackPlayback } from './playback-context';
 import { Text } from './Text';
 import { useTrackPress } from './TrackPress';
@@ -16,6 +17,7 @@ import { useGatedWarm } from './gated-warm';
 import { useAuth } from './auth';
 import { useBlocked } from './moderation/blocking';
 import { ExplicitMark } from './ExplicitMark';
+import { pressLabel } from '@plyr/next-core/play-context';
 import { isExplicit } from '@plyr/next-core/content-labels';
 
 export function TrackRows({ tracks: all, onPlay }: { tracks: Track[]; onPlay: Play }) {
@@ -53,19 +55,21 @@ function AlbumRow({ track, number, onPlay, last }: { track: Track; number: numbe
   const colors = useAppearance();
   const { current } = useTrackPlayback(track);
   const { row, hold, menu } = useTrackPress(track);
+  const length = <Text style={{ color: colors.faint, fontFamily: colors.fontFamily, fontSize: 14 * colors.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(track.metadata.duration_seconds)}</Text>;
   return <>
     <GestureDetector gesture={hold}><View ref={row} collapsable={false}
       style={[styles.albumRow, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline }]}>
       <Link href={{ pathname: '/track/[id]', params: { id: track.id } }} asChild>
         <Pressable accessibilityRole="link" style={styles.rowLink}>
-          <Text style={[styles.number, { color: current ? colors.accent : colors.faint, fontFamily: colors.fontFamily, fontSize: 15 * colors.scale }]}>{number}</Text>
+          <Text style={[styles.number, colors.large && { width: undefined, minWidth: 24 }, { color: current ? colors.accent : colors.faint, fontFamily: colors.fontFamily, fontSize: 15 * colors.scale }]}>{number}</Text>
           <View style={styles.albumText}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Text numberOfLines={2} style={[styles.rowTitle, { flexShrink: 1, color: current ? colors.accent : colors.text, fontFamily: colors.fontFamily, fontSize: 16 * colors.scale }]}>{track.metadata.title}</Text>
               {isExplicit(track) && <ExplicitMark />}
             </View>
+            {colors.large && length}
           </View>
-          <Text style={{ color: colors.faint, fontFamily: colors.fontFamily, fontSize: 14 * colors.scale, fontVariant: ['tabular-nums'] }}>{formatDuration(track.metadata.duration_seconds)}</Text>
+          {!colors.large && length}
         </Pressable>
       </Link>
       <RowPlay track={track} onPress={onPlay} />
@@ -76,10 +80,10 @@ function AlbumRow({ track, number, onPlay, last }: { track: Track; number: numbe
 
 function RowPlay({ track, onPress }: { track: Track; onPress: () => void }) {
   const colors = useAppearance();
-  const { playing, toggle } = useTrackPlayback(track);
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${track.metadata.title}`} onPress={() => toggle(onPress)}
+  const { playing, does, toggle } = useTrackPlayback(track);
+  return <Pressable accessibilityRole="button" accessibilityLabel={pressLabel(does, track.metadata.title)} onPress={() => toggle(onPress)}
     style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-    {playing ? <PlayingWave color={colors.accent} /> : <PlayIcon size={20} color={colors.text} fill={colors.text} />}
+    {playing ? <PlayingWave color={colors.accent} /> : does === 'add' || does === 'added' ? <AddGlyph added={does === 'added'} /> : <PlayIcon size={colors.grow(20)} color={colors.text} fill={colors.text} />}
   </Pressable>;
 }
 

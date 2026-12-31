@@ -4,6 +4,7 @@ import { ChatCircle, CaretDown as ChevronDown, Devices, UpNext as ListMusic, Rad
 import { JamArrivals } from './jam/JamArrivals';
 import { JamSheet } from './jam/JamSheet';
 import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
+import { JamElsewhereBar } from './jam/JamElsewhereBar';
 import { HEADER_SCALE, Text } from './Text';
 import { Marquee } from './Marquee';
 import Slider from './Slider';
@@ -16,7 +17,7 @@ import type { Track } from '@plyr/next-core/api';
 import { useAppearance } from './appearance';
 import { Cover, artistName } from './CatalogPieces';
 import { ShareLink } from './ShareLink';
-import { TrackLikes } from './TrackLikes';
+import { besideIcon, BESIDE_SCALE, TrackLikes } from './TrackLikes';
 import { isBroadcast, radioStationPath } from '@plyr/next-core/radio';
 import { usePlayCount } from './use-play-count';
 import { PlayerControl } from './PlayerControl';
@@ -26,7 +27,7 @@ import { PullDetector, PullRoot, usePlayerPull } from './player-pull';
 import { PlayerFlight } from './PlayerFlight';
 import { AlbumLink, NowPlayingDetails } from './NowPlayingDetails';
 import { currentChapter, parseChapters } from '@plyr/next-core/chapters';
-import { ChapterWheel, type WheelOutside } from './ChapterWheel';
+import { useChapterWheel } from './ChapterWheel';
 import { Coachmark } from './Coachmark';
 import { markHintSeen, useHintPending } from './hints';
 import { measure, playerSheet, setFlying, type Rect } from './player-sheet';
@@ -38,6 +39,7 @@ import { useTrackComments } from './track-comments';
 import { useFreshTrack } from './fresh-tracks';
 import { NowPlayingMenu } from './NowPlayingMenu';
 import { SleepTimerChip } from './sleep-timer';
+import { centeredTitle } from './centered-title';
 import { WaysIn, useWaysIn } from './access/WaysIn';
 import { useTrackSelling } from './selling/use-selling';
 import { easeLayout, springTiming } from './motion';
@@ -99,8 +101,11 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
     if (hintPending && compact) setHintRoom(true);
     else if (hintRoom && settled) { easeLayout({ reduce: theme.reduceMotion }); setHintRoom(false); }
   }, [hintPending, compact, hintRoom, settled, theme.reduceMotion]);
-  const hintSlot = 68 * theme.scale;
+  // At the large text sizes the hint takes two lines, and the cover always gives way, so like, share and queue stay on the first screen.
+  const hintSlot = (theme.large ? 124 : 68) * theme.scale;
   const artwork = Math.max(1, Math.min(width - 40, 560));
+  // the comments open in the cover's place, and large words need all of it
+  const [commentsOpen, setCommentsOpen] = useState(false);
   // The first screen ends at the home indicator, or a little above the edge of a phone without one.
   const room = viewport - styles.content.paddingTop - (insets.bottom ? 0 : 12);
   // The parts are measured one by one: together they stretch to fill the screen, which says nothing about the room they need.
@@ -111,9 +116,12 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   };
   const needs = parts.meta && parts.playhead && parts.transport && parts.utilities
     ? parts.meta + parts.playhead + parts.transport + parts.utilities + 3 * GAP : 0;
-  // Where they don't all fit (a short phone, the hint), the cover gives way so the buttons stay on the screen.
-  const coverSize = viewport > 0 && needs
-    ? Math.min(artwork, Math.max(hintRoom ? 140 : 0.6 * artwork, Math.floor(room - needs - styles.hero.gap - (hintRoom ? hintSlot + styles.hero.gap : 0)))) : artwork;
+  // Where they don't all fit (a short phone, large text, the hint), the cover gives way so the buttons stay on the screen.
+  const hintNeeds = hintRoom ? hintSlot + styles.hero.gap : 0;
+  const coverSize = viewport > 0 && needs && !(theme.large && commentsOpen)
+    ? Math.min(artwork, Math.max(hintRoom || theme.large ? 140 : 0.6 * artwork, Math.floor(room - needs - styles.hero.gap - hintNeeds))) : artwork;
+  // What's left over spreads the parts out. iOS can hand it out twice as the hint arrives, so it's counted here.
+  const spare = Math.max(0, Math.min(3 * SPREAD, room - needs - coverSize - styles.hero.gap - hintNeeds));
   const duration = player.status.duration || track.metadata.duration_seconds || 0;
   const position = Math.max(0, Math.min(duration, scrub?.id === track.id ? scrub.seconds : player.seekPreview ?? heard));
   const updateScrub = (seconds: number) => setScrub({ id: track.id, seconds });
@@ -167,6 +175,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
     return { titleRests: departed(1, 0), titleFlies: departed(0, 1), artRests: swap(1, 0), artFlies: swap(0, 1),
       backdrop: fade(1, 0, 0.85, 1), content: fade(1, 0, 0, 0.5), lift: morph ? fade(0, -0.6 * rest, 0, 1) : 0 };
   }, [still, morph, rest]);
+  const [headerRoom, setHeaderRoom] = useState({ header: 0, x: 0, width: 0, title: 0 });
   const headerTitle = useMemo(() => condense.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [condense]);
   const carried = flights && !playerSheet.disc ? { opacity: motion.titleRests } : undefined;
   // The resting art loads its own large rendition and fades in. The art flight draws the same image above it and stays opaque
@@ -194,7 +203,6 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   const plays = usePlayCount(track.id, track.metrics.play_count);
 
   const seek = player.canSeek && !player.live && !error ? player.seek : undefined;
-  const [commentsOpen, setCommentsOpen] = useState(false);
   // While a finger is on the comments list, the list scrolls and the page holds still.
   const [inComments, setInComments] = useState(false);
   useEffect(() => { setCommentsOpen(false); }, [track.id]);
@@ -206,13 +214,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
   const [wheelPreview, setWheelPreview] = useState<number>();
   const [wheelActive, setWheelActive] = useState(false);
   const wheelBlocks = useMemo(() => [pull.pan, pull.scroll], [pull.pan, pull.scroll]);
-  const wheelOutside = useRef<WheelOutside>({ inside: false });
-  // A touch anywhere else on the page closes an open chapter wheel; touches inside it mark themselves first as they bubble.
-  const closeWheelOutside = () => {
-    const wheel = wheelOutside.current;
-    if (!wheel.inside && Date.now() - (wheel.openedAt ?? 0) > 400) wheel.close?.();
-    wheel.inside = false;
-  };
+  const wheel = useChapterWheel({ chapters, current: error ? -1 : chapterIndex, seek, onPreview: setWheelPreview, onActive: setWheelActive, guard: dismiss.protectSlider, blocks: wheelBlocks });
 
   dismiss.scrolled.current = event => {
     if (event.nativeEvent.contentOffset.y > 24) markHintSeen('now-playing.more-below');
@@ -220,14 +222,16 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
     if (past !== condensed) setCondensed(past);
   };
   const sheet = <View ref={backdrop} style={styles.backdrop}>
-      <PullDetector gesture={pull.pan}><AnimatedSafeAreaView {...dismiss.panelStartHandlers} onTouchStart={closeWheelOutside} accessibilityViewIsModal edges={[]}
+      <PullDetector gesture={pull.pan}><AnimatedSafeAreaView {...dismiss.panelStartHandlers} accessibilityViewIsModal edges={[]}
         style={[{ transform: [{ translateY: dismiss.translation }] }, styles.panel, styles.full, inset]}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: theme.background, opacity: motion.backdrop }]} />
         <Animated.View style={[styles.full, { opacity: motion.content }]}>
-        <View style={[styles.header, condensed && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.line }]}>
+        <View onLayout={event => { const { width } = event.nativeEvent.layout; setHeaderRoom(now => ({ ...now, header: width })); }}
+          style={[styles.header, condensed && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.line }]}>
           {compact && <View><PlayerControl icon={ChevronDown} label="Close" onPress={close} /></View>}
-          <View testID="now-playing-dismiss-region" style={styles.dismissRegion}>
-          <Animated.View style={{ opacity: headerTitle }}><Text accessibilityRole="header" maxFontSizeMultiplier={HEADER_SCALE}
+          <View testID="now-playing-dismiss-region" style={styles.dismissRegion} onLayout={event => { const { x, width } = event.nativeEvent.layout; setHeaderRoom(now => ({ ...now, x, width })); }}>
+          <Animated.View onLayout={event => { const { width } = event.nativeEvent.layout; setHeaderRoom(now => ({ ...now, title: width })); }}
+            style={[{ opacity: headerTitle }, compact && { alignSelf: 'center', transform: [{ translateX: centeredTitle(headerRoom) }] }]}><Text accessibilityRole="header" maxFontSizeMultiplier={HEADER_SCALE}
             style={[styles.headerTitle, compact && styles.centerTitle,
               { color: theme.muted, fontSize: 14 * theme.scale, fontFamily: theme.fontFamily }]}>{player.live ? `${player.live.station.label} radio · live` : 'now playing'}</Text></Animated.View>
           <Animated.View testID="now-playing-condensed" pointerEvents="none" aria-hidden={!condensed} style={[StyleSheet.absoluteFill, styles.condensed, { opacity: condense }]}>
@@ -261,7 +265,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
               </View>
             </Animated.View>
             <View onLayout={event => { titleEnd.current.body = event.nativeEvent.layout.y; }}
-              style={[styles.body, { width: artwork }, needs > 0 && { maxHeight: needs + 3 * SPREAD }]}>
+              style={[styles.body, { width: artwork }, needs > 0 && { maxHeight: needs + spare }]}>
               <View onLayout={event => { sized('meta')(event); titleEnd.current.meta = event.nativeEvent.layout.y + event.nativeEvent.layout.height; }} style={styles.meta}>
                 <Animated.View ref={titleRef} style={carried}><Marquee testID="now-playing-title" accessibilityRole="header" text={track.metadata.title} style={titleStyle} /></Animated.View>
                 {isBroadcast(track) ? <Marquee text={artistName(track)} style={{ ...caption, fontSize: 15 * theme.scale, color: theme.muted }} />
@@ -288,8 +292,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                   {wheelPreview !== undefined && duration > 0 && <View pointerEvents="none" style={[styles.ghost, { left: `${Math.min(100, wheelPreview / duration * 100)}%`, backgroundColor: theme.text }]} />}</View>}
                 <View testID="now-playing-time" style={styles.time}>
                   <Text style={[caption, styles.numeric]}>{clock(position)}</Text>
-                  {!error && chapterIndex >= 0 ? <ChapterWheel chapters={chapters} current={chapterIndex} seek={seek} onPreview={setWheelPreview} onActive={setWheelActive} guard={dismiss.protectSlider} blocks={wheelBlocks} outside={wheelOutside} />
-                    : <Text accessibilityLiveRegion="polite" style={[caption, styles.status]}>{error && !block ? 'couldn’t play this track' : player.preparing ? 'preparing…' : ''}</Text>}
+                  {wheel.line ?? <Text accessibilityLiveRegion="polite" style={[caption, styles.status]}>{error && !block ? 'couldn’t play this track' : player.preparing ? 'preparing…' : ''}</Text>}
                   <Text style={[caption, styles.numeric]}>{clock(duration)}</Text>
                 </View>
                 {block && (signIn ? <Pressable testID="now-playing-sign-in" accessibilityRole="link" hitSlop={8} style={styles.block}
@@ -305,7 +308,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                 {!player.live && <View><PlayerControl large icon={SkipForward} label="Next" onPress={() => void player.next()} /></View>}
               </View>
               <View onLayout={sized('utilities')} style={styles.under}>
-                {!player.live && <PlayingElsewhereBar openList={() => setPlayOn(true)} />}
+                {!player.live && (player.jamElsewhere ? <JamElsewhereBar /> : <PlayingElsewhereBar openList={() => setPlayOn(true)} />)}
                 <View style={styles.utilities}>
                   {!player.privatePlayback && !isBroadcast(track) && <View><TrackLikes key={track.id} track={track} beside returnTo={returnTo} /></View>}
                   {showComments && <View><Pressable testID="comments-toggle" accessibilityRole="button" accessibilityState={{ selected: commentsOpen }}
@@ -313,8 +316,8 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                     {({ hovered }: { pressed: boolean; hovered?: boolean }) => {
                       const tint = commentsOpen ? theme.accent : hovered ? theme.text : theme.muted;
                       return <>
-                        <ChatCircle size={22} off={!commentsOpen} color={tint} weight={commentsOpen ? 'fill' : undefined} />
-                        {comments.comments.length > 0 && <Text style={[caption, styles.numeric, styles.beside, { color: tint }]}>{comments.comments.length}</Text>}
+                        <ChatCircle size={theme.grow(22)} off={!commentsOpen} color={tint} weight={commentsOpen ? 'fill' : undefined} />
+                        {comments.comments.length > 0 && <Text maxFontSizeMultiplier={BESIDE_SCALE} style={[caption, styles.numeric, styles.beside, { left: besideIcon(theme.grow(22)), color: tint }]}>{comments.comments.length}</Text>}
                       </>;
                     }}
                   </Pressable></View>}
@@ -348,7 +351,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
         </View>
       </AnimatedSafeAreaView></PullDetector>
     </View>;
-  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { raiseToasts(); requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}</PullRoot><JamArrivals top={insets.top + 4} navigate={navigate} />{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}{jamOpen && <JamSheet close={() => setJamOpen(false)} returnTo={returnTo} navigate={navigate} />}</Modal>;
+  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { raiseToasts(); requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}{wheel.pill}</PullRoot><JamArrivals top={insets.top + 4} navigate={navigate} />{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}{jamOpen && <JamSheet close={() => setJamOpen(false)} returnTo={returnTo} navigate={navigate} />}</Modal>;
 }
 
 /** the jam button while you're in one */
@@ -386,8 +389,7 @@ const styles = StyleSheet.create({
   status: { flex: 1, textAlign: 'center' },
   block: { marginTop: 6, alignSelf: 'center', maxWidth: 360 },
   blockText: { textAlign: 'center' },
-  // Above the transport, so the chapter wheel opens over it.
-  playhead: { zIndex: 2 },
+  playhead: {},
   scrubber: { position: 'relative' },
   ghost: { position: 'absolute', bottom: 6, width: 2, height: 18, marginLeft: -1, borderRadius: 1, opacity: 0.75 },
   numeric: { fontVariant: ['tabular-nums'] },

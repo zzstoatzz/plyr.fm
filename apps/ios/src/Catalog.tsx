@@ -1,5 +1,5 @@
 import { useAppearance } from './appearance';
-import { ListPlus, DotsThree as Ellipsis } from './icons';
+import { Check, ListPlus, Plus, DotsThree as Ellipsis } from './icons';
 import { accessLabel } from '@plyr/next-core/access/label';
 import { isOpen } from '@plyr/next-core/access/policy';
 import { AUDIO_SPACE_TYPE } from './auth-config';
@@ -10,11 +10,11 @@ import { getAuth } from './auth-state';
 import { privatePds } from './publishing/private-pds';
 import { useTrackAddress } from './track-address';
 import { PrivateTrackDelete } from './publishing/PrivateTrackDelete';
-import { tracksContext } from '@plyr/next-core/play-context';
+import { pressLabel, tracksContext } from '@plyr/next-core/play-context';
 import { catalogChanged } from '@plyr/next-core/catalog/changes';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { ScrollEdgeProvider, useScrollEdge } from './behaviors/scroll-edge';
 import { PauseGlyph as PauseIcon, PlayGlyph as PlayIcon } from './PlayerGlyph';
 import { api } from './api-client';
@@ -34,7 +34,7 @@ import { ShareAt, TrackNotes, TrackRelated } from './TrackPageExtras';
 import { TrackComments } from './TrackComments';
 import { PlayerControl } from './PlayerControl';
 import { usePlaybackActions } from './playback';
-import { usePlayContext } from './playback-context';
+import { useInJam, usePlayContext } from './playback-context';
 import { TrackLikes } from './TrackLikes';
 import { TrackMentions } from './TrackMentions';
 import { trackMentions } from './track-extras';
@@ -81,13 +81,14 @@ function TrackDetail({ id: opened, onPlay, onEnqueue, trackActions }: {
   }, [id, rkey, pds, find]);
   const result = useResource(load, 0, true);
   // coming back from edit track shows what changed
-  const focus = useRef({ visited: false, retry: result.retry });
-  focus.current.retry = result.retry;
+  const focus = useRef({ visited: false, revisit: result.revisit });
+  focus.current.revisit = result.revisit;
   useFocusEffect(useCallback(() => {
-    if (focus.current.visited) focus.current.retry();
+    if (focus.current.visited) focus.current.revisit();
     focus.current.visited = true;
   }, []));
-  const { state, pause: playing, press } = usePlayContext(tracksContext(result.data ? [result.data] : []));
+  const inJam = useInJam();
+  const { state, does, pause: playing, press } = usePlayContext(tracksContext(result.data ? [result.data] : []));
   const loadPending = useCallback(async () => pds ? await pds.pending() : [], [pds]);
   const pending = useResource(loadPending);
   const loadCollection = useCallback(async () => pds ? await (await pds.list()).covered : [], [pds]);
@@ -96,6 +97,7 @@ function TrackDetail({ id: opened, onPlay, onEnqueue, trackActions }: {
   const track = result.data;
   const player = usePlaybackActions();
   const [actionsOpen, setActionsOpen] = useState(false);
+  const { large } = useAppearance();
   const blocked = useBlocked();
   if (rkey && (!account.ready || !owner || !rpc || track === null || track && track.artist.did !== owner)) {
     return account.ready ? <Status error="couldn't find this track." /> : <Status loading />;
@@ -121,17 +123,21 @@ function TrackDetail({ id: opened, onPlay, onEnqueue, trackActions }: {
           }} /></>} />;
   }
   const mine = account.did === track.artist.did;
+  // held to the edges: the number and faces grow away from the heart, which never moves under a finger.
+  // at large text sizes play takes a line of its own, and these two share the next one
+  const side: ViewStyle = { flexGrow: 1, flexShrink: 1, flexBasis: large ? '40%' : 0 };
+  const likes = <View style={[side, { alignItems: 'flex-start' }]}><TrackLikes faces={3} track={track} /></View>;
   if (blocked.has(track.artist.did)) return <BlockedNotice did={track.artist.did} name={track.artist.profile.display_name || track.artist.profile.handle} />;
   return <>
     <TrackPresentation track={track}
       controls={<>
-        {/* held to the edge: the number and faces grow away from the heart, which never moves under a finger */}
-        <View style={{ flex: 1, alignItems: 'flex-start' }}><TrackLikes faces={3} track={track} /></View>
-        <View style={{ flex: 1, alignItems: 'center' }}><PlayerControl primary large glow={playing} icon={playing ? PauseIcon : PlayIcon}
-          label={playing ? 'Pause' : 'Play'}
+        {!large && likes}
+        <View style={{ ...(large ? { width: '100%' } : { flex: 1 }), alignItems: 'center' }}><PlayerControl primary large glow={playing} icon={{ play: PlayIcon, pause: PauseIcon, add: Plus, added: Check }[does]}
+          label={does === 'pause' ? 'Pause' : does === 'play' ? 'Play' : pressLabel(does, track.metadata.title)}
           busy={state === 'starting'}
           onPress={() => press(() => onPlay(track))} /></View>
-        <View style={{ flex: 1, alignItems: 'flex-end' }}><PlayerControl icon={ListPlus} label="Add to queue" onPress={() => onEnqueue(track)} /></View>
+        {large && likes}
+        <View style={[side, { alignItems: 'flex-end' }]}>{!inJam && <PlayerControl icon={ListPlus} label="Add to queue" onPress={() => onEnqueue(track)} />}</View>
       </>}
       stats={<><TrackPlayCount track={track} /><TrackMentions id={track.id} /></>}
       byline={mine && !isOpen(track) ? accessLabel(track, AUDIO_SPACE_TYPE) : undefined}
@@ -162,10 +168,10 @@ function Collection({ id, album, edit, onPlay }: { id: string; album: boolean; e
   // a new session for the same account starts the editor over
   const [session, setSession] = useState({ rpc: auth.rpc, version: 0 });
   if (session.rpc !== auth.rpc) setSession({ rpc: auth.rpc, version: session.version + 1 });
-  const focus = useRef({ visited: false, retry: result.retry });
-  focus.current.retry = result.retry;
+  const focus = useRef({ visited: false, revisit: result.revisit });
+  focus.current.revisit = result.revisit;
   useFocusEffect(useCallback(() => {
-    if (focus.current.visited) focus.current.retry();
+    if (focus.current.visited) focus.current.revisit();
     focus.current.visited = true;
   }, []));
   if (!known || !list) return <Status loading={!result.error} error={result.error} retry={result.gone ? undefined : result.retry} />;

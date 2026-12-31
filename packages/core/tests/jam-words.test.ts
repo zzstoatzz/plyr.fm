@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addedBy, jamPeople, jamWith } from '../src/jam-words.ts';
+import { jamPeople, jamWith } from '../src/jam-words.ts';
 
 const name = (did: string) => ({ 'did:plc:me': 'june', 'did:plc:a': 'mara', 'did:plc:b': 'theo' })[did];
 
@@ -16,10 +16,4 @@ test('everyone is named in a small jam, and the first two in a big one', () => {
   assert.equal(jamPeople(['you', 'mara'], 2), 'you and mara');
   assert.equal(jamPeople(['you', 'mara', 'theo'], 3), 'you, mara and theo');
   assert.equal(jamPeople(['you', 'mara', 'theo', 'bo'], 4), 'you, mara and 2 more');
-});
-
-test('a song’s key says who added it; a song without one says nothing', () => {
-  assert.equal(addedBy('did:plc:a/3lk'), 'did:plc:a');
-  assert.equal(addedBy('did:web:mara.test/unrecorded'), 'did:web:mara.test');
-  for (const key of [undefined, '', '3lk', 'did:plc:a']) assert.equal(addedBy(key), undefined);
 });

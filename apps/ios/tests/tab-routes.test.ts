@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { redirectSystemPath } from '../app/+native-intent.ts';
+import { TAB_ROOTS } from '../src/screen-header.ts';
+import { APP_LINKS } from '../../web/edge/app-links.js';
 import type { RequireContext } from 'expo-router/build/types';
 import type { getRoutes as buildRouteTree } from 'expo-router/build/getRoutes';
 import type { getNavigationConfig as buildNavigationConfig } from 'expo-router/build/getLinkingConfig';
@@ -60,11 +62,9 @@ test('the tab layout names every tab, because the router draws no others', () =>
 });
 
 test('every tab has a header that knows its first page', () => {
-  const header = readFileSync(new URL('../src/TabHeader.tsx', import.meta.url), 'utf8');
-  const roots = JSON.parse(header.match(/const ROOTS: .*? = (\{.*\});/)![1].replaceAll("'", '"')) as Record<string, string>;
   const tabs = tree.children.find(route => route.route === '(main)')!.children.map(route => route.route);
-  assert.deepEqual(Object.keys(roots).sort(), [...new Set(tabs)].sort());
-  for (const [tab, root] of Object.entries(roots)) assert.equal(focusedRoutes(`/(main)/${tab}${root}`)[1], tab);
+  assert.deepEqual(Object.keys(TAB_ROOTS).sort(), [...new Set(tabs)].sort());
+  for (const [tab, root] of Object.entries(TAB_ROOTS)) assert.equal(focusedRoutes(`/(main)/${tab}${root}`)[1], tab);
 });
 
 test('the tab list never changes, because a change rebuilds every tab and loses the room kept for our bar', () => {
@@ -76,4 +76,17 @@ test('a sign-in coming back to an open app leaves its screen alone', () => {
   const back = 'fm.plyr:/oauth/callback?state=s&code=c';
   assert.equal(redirectSystemPath({ path: back, initial: false }), null);
   assert.equal(redirectSystemPath({ path: back, initial: true }), back);
+});
+
+test('a plyr.fm link opens its page, for every address iPhones send to the app', () => {
+  // the router drops the site's name from a link before it looks for the page
+  const opened = (url: string, from?: string[]) => focusedRoutes(redirectSystemPath({ path: url, initial: !from })!.replace('https://plyr.fm', ''), from);
+  const paths = (APP_LINKS.applinks.details[0].components as { '/': string; exclude?: boolean }[]).filter(link => !link.exclude).map(link => link['/']);
+  assert.ok(paths.length > 5);
+  for (const path of paths) {
+    const page = path.replace('/icon-packs/?*', '/icon-packs/did:plc:abc/3n2zqt').replace('?*', 'something');
+    assert.ok(!opened('https://plyr.fm' + page).includes('[...missing]'), page);
+  }
+  assert.deepEqual(opened('https://plyr.fm/track/1667'), ['(main)', '(home)', 'track/[id]']);
+  assert.deepEqual(opened('https://plyr.fm/jam/did:plc:abc~k3y?track=trk_a.b', ['(main)', '(search)', 'search']), ['(main)', '(search)', 'jam/[room]']);
 });

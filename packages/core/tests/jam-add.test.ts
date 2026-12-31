@@ -19,7 +19,7 @@ function room() {
   const socket: JamSocket = { readyState: 1, onopen: null, onmessage: null, onclose: null, onerror: null, send: value => { sent.push(JSON.parse(value)); }, close() {} };
   const target: JamPlaybackTarget = { queue: [], index: 0, ready: true, buffering: false, position: () => 0, playing: () => false,
     load: async () => true, loaded: async () => {}, seek: async () => {}, play() {}, pause() {}, setQueue() {}, clear() {} };
-  const jam = createJamPlayback({ admitTo: async () => ({ ticket: '', websocketUrl: 'ws://jam' }), ended() {}, target: () => target, did: guest, socket: () => socket, track: async id => track(id), changed() {} });
+  const jam = createJamPlayback({ admitTo: async () => ({ ticket: '', websocketUrl: 'ws://jam' }), ended() {}, target: () => target, did: guest, socket: () => socket, track: async id => track(id), changed() {}, records: () => undefined });
   const state = (state: Partial<JamState>) => socket.onmessage?.call(null as never, new MessageEvent('message', { data: JSON.stringify({ type: 'state', state: {
     epoch: 'e', revision: 1, occurrence: 1, index: 0, playing: false, positionMs: 0, updatedAtMs: Date.now(), queue: [], ...state } }) }));
   jam.join({ host, key: 'room', admit: async () => ({ ticket: 't', websocketUrl: 'wss://fixture.test' }) });

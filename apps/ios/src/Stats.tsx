@@ -12,6 +12,7 @@ import { Action, Copy, Field, Page, row } from './controls';
 import { compactCount } from './home-state';
 import { StatsChart, barDetail } from './StatsChart';
 import { Text } from './Text';
+import { stacked } from './stacked';
 
 const ranges: { value: StatsRange; label: string; phrase: string }[] = [
   { value: 'week', label: '7 days', phrase: 'in the last 7 days' },
@@ -39,7 +40,7 @@ export default function Stats() {
   const overview = useResource(loadOverview, 0, true).data;
   const tabs = useTabs({ label: 'time range', value: range, onChange: setRange });
   const span = ranges.find(entry => entry.value === range)!;
-  return <Page title="stats">
+  return <Page>
     <View style={styles.section}>
       {artist ? <View style={row}>
         <Text style={{ flex: 1, color: theme.text, fontSize: 17 * theme.scale, fontWeight: '700' }}>stats for {artist.name}</Text>
@@ -106,11 +107,11 @@ function PeopleView({ people, artist, plays, phrase }: { people: StatsPeople; ar
   const over = leftOut(people);
   return <View style={{ gap: 28 }}>
     <View accessibilityLabel="likes and playlist adds" style={styles.hero}>
-      <View style={styles.figure}>
+      <View style={[styles.figure, theme.large && stacked.line]}>
         <Text {...fit} style={[big, { color: theme.accent }]}>{people.likes.toLocaleString()}</Text>
         <Text style={small}>{people.likes === 1 ? 'like' : 'likes'} {people.likers ? `from ${plural(people.likers, 'person', 'people')}` : phrase}</Text>
       </View>
-      <View style={styles.figure}>
+      <View style={[styles.figure, theme.large && stacked.line]}>
         <Text {...fit} style={[big, { color: theme.added }]}>{people.added.toLocaleString()}</Text>
         <Text style={small}>added to playlists · {artist
           ? `${plural(people.lists, 'playlist')} by ${plural(people.adders, 'person', 'people')}`

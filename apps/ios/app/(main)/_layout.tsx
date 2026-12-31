@@ -14,11 +14,17 @@ const TABS = ['(home)', '(search)', '(library)', '(publish)', '(you)'];
 const NATIVE = { rejectStaleNavStateUpdates: true };
 
 export default function MainLayout() {
-  // the router draws only the tabs named here: with none, Android and iPhones before iOS 26 get blank pages
-  if (!usesLiquidTabs) return <Tabs backBehavior="history" tabBar={() => null} screenOptions={{ headerShown: false }}>
+  return usesLiquidTabs ? <LiquidTabs /> : <PlainTabs />;
+}
+
+// Android and iPhones before iOS 26
+function PlainTabs() {
+  const theme = useAppearance();
+  // the router's own background is light in either theme, and each tab's header sits right on it.
+  // it draws only the tabs named here: with none, the pages are blank
+  return <Tabs backBehavior="history" tabBar={() => null} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: theme.background } }}>
     {TABS.map(name => <Tabs.Screen key={name} name={name} />)}
   </Tabs>;
-  return <LiquidTabs />;
 }
 
 function LiquidTabs() {

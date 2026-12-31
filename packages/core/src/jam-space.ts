@@ -7,9 +7,12 @@ import { spaceXrpcBody, spaceXrpcPath, toSpaceWire } from './space-address.ts';
 import { postCoordinator } from './coordinator-post.ts';
 import { JamEnded, type JamPeople } from './jam-connection.ts';
 import { canonicalId } from './record-ids.ts';
+import { entryOf, JAM_RECORDS, JAM_NEEDS, JAM_RECORDS_VERSION } from './jam-records.ts';
+import type { JamTrack } from './jam-connection.ts';
 
 export interface InitialJam {
-  queue: { id: string; uri: string; cid: string; durationMs: number }[];
+  queue: JamTrack[];
+  recordsVersion?: number;
   index?: number;
   playing?: boolean;
   positionMs?: number;
@@ -29,7 +32,9 @@ export function parseJamTrackSnapshot(value: unknown) {
     || !('positionMs' in value) || typeof value.positionMs !== 'number' || !Number.isSafeInteger(value.positionMs) || value.positionMs < 0) {
     throw new PlainError('could not read this jam.');
   }
-  return { trackId: value.trackId, cid: value.cid, playing: value.playing, positionMs: value.positionMs };
+  const recordsVersion = 'recordsVersion' in value && typeof value.recordsVersion === 'number' ? value.recordsVersion : undefined;
+  if (recordsVersion !== undefined && recordsVersion !== JAM_RECORDS_VERSION) throw new PlainError(JAM_NEEDS.update.words);
+  return { recordsVersion, trackId: value.trackId, cid: value.cid, playing: value.playing, positionMs: value.positionMs };
 }
 
 export function createJamSpace<Key extends { did(): string }, Value extends Record<string, unknown>>(
@@ -64,58 +69,66 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
       throw new Error(`jam request failed (${response.status})`);
     }
 
-    /** a public jam lets in anyone who has the link; otherwise only the people the host invited */
+    /** a public jam lets in anyone who has the link; otherwise only the people the host invited. whoever is in can write their own records there */
     const policy = (open: boolean) => ({
       $type: 'com.atproto.memberspace.policy',
-      publicRead: open, publicWrite: false, publishPolicy: false, publishMembers: false
+      publicRead: open, publicWrite: open, publishPolicy: false, publishMembers: false
     });
 
+    /** One record from anyone's part of the space, checked against its author's key. */
+    async function readRecord(repo: Did, name: string, rkey: string, allowMissing = false): Promise<Value | undefined> {
+      const [authorityPds, endpoint, doc] = await Promise.all([pdsEndpoint(host), pdsEndpoint(repo), didDocument(repo)]);
+      const kem = doc.verificationMethod?.find(method => method.id === `${repo}#atproto_kem`)?.publicKeyMultibase;
+      if (!kem) throw new Error('jam record has no verification key');
+      const [{ keyShare, sharedSecret }, credential] = await Promise.all([
+        encapsulate(`did:key:${kem}`),
+        credentialFor(agent, space, authorityPds, transport)
+      ]);
+      const response = await signedFetch(
+        transport, credential,
+        `${endpoint}${spaceXrpcPath('com.atproto.space.getRecord', { space, repo, collection: name, rkey })}`, repo,
+        { 'accept-signature': formatMacRequest(RECORD_MAC_PROFILE, keyShare) }
+      );
+      if (!response.ok) {
+        if (allowMissing) {
+          const body: { error?: string } | undefined = await response.json().catch(() => undefined);
+          if (response.status === 404 || body?.error === 'RecordNotFound' || body?.error === 'RepoNotFound') return undefined;
+        }
+        throw new PlainError('could not read this jam');
+      }
+      const decoded = lexParse(await response.text(), { strict: true });
+      if (!isLexMap(decoded) || typeof decoded.uri !== 'string' || typeof decoded.cid !== 'string' || !isLexMap(decoded.value)) {
+        throw new Error('invalid jam record');
+      }
+      const value = { uri: decoded.uri, cid: decoded.cid, value: decoded.value };
+      const uri = `${space}/${repo}/${name}/${rkey}`;
+      if (!isSpaceAtUriString(uri)) throw new Error('invalid jam record uri');
+      if (value.value.$type !== name) throw new PlainError('could not verify this jam');
+      try {
+        await verifyRecord(value, { uri: toSpaceWire(uri), keyShare, sharedSecret, headers: response.headers });
+      } catch {
+        throw new PlainError('could not verify this jam');
+      }
+      return value.value;
+    }
+
     return {
+      /** Who added a song: the person its key names, once their own record says so too. */
+      async addedBy(item: Pick<JamTrack, 'uri' | 'key'>): Promise<Did | undefined> {
+        const entry = entryOf(item.key);
+        if (!entry) return undefined;
+        const record = await readRecord(entry.did, JAM_RECORDS.entry, entry.rkey, true);
+        return record && isLexMap(record.track) && record.track.uri === item.uri ? entry.did : undefined;
+      },
       create: (open = false) => hostWrite('space.createSpace', { spaceType: type, skey: key, policy: policy(open) }),
       setOpen: (open: boolean) => hostWrite('space.updateSpace', { space, policy: policy(open) }),
       invite: (member: Did) => hostWrite('memberspace.putMembers', {
-        space, members: [{ did: member, read: true, write: false }]
+        space, members: [{ did: member, read: true, write: true }]
       }),
       publish: (snapshot: object) => hostWrite('space.putRecord', {
         ...record, record: { ...snapshot, $type: collection }
       }),
-      async read(allowMissing = false): Promise<unknown> {
-        const [endpoint, doc] = await Promise.all([pdsEndpoint(host), didDocument(host)]);
-        const kem = doc.verificationMethod?.find(method => method.id === `${host}#atproto_kem`)?.publicKeyMultibase;
-        if (!kem) throw new Error('jam host has no verification key');
-        const [{ keyShare, sharedSecret }, credential] = await Promise.all([
-          encapsulate(`did:key:${kem}`),
-          credentialFor(agent, space, endpoint, transport)
-        ]);
-        const response = await signedFetch(
-          transport, credential,
-          `${endpoint}${spaceXrpcPath('com.atproto.space.getRecord', record)}`, host,
-          { 'accept-signature': formatMacRequest(RECORD_MAC_PROFILE, keyShare) }
-        );
-        if (!response.ok) {
-          if (allowMissing) {
-            const body: { error?: string } | undefined = await response.json().catch(() => undefined);
-            if (response.status === 404 || body?.error === 'RecordNotFound') return undefined;
-          }
-          throw new PlainError('could not read this jam');
-        }
-        const decoded = lexParse(await response.text(), { strict: true });
-        if (!isLexMap(decoded) || typeof decoded.uri !== 'string' || typeof decoded.cid !== 'string' || !isLexMap(decoded.value)) {
-          throw new Error('invalid jam record');
-        }
-        const value = { uri: decoded.uri, cid: decoded.cid, value: decoded.value };
-        const uri = `${space}/${host}/${collection}/self`;
-        if (!isSpaceAtUriString(uri)) throw new Error('invalid jam record uri');
-        if (value.value.$type !== collection) {
-          throw new PlainError('could not verify this jam');
-        }
-        try {
-          await verifyRecord(value, { uri: toSpaceWire(uri), keyShare, sharedSecret, headers: response.headers });
-        } catch {
-          throw new PlainError('could not verify this jam');
-        }
-        return value.value;
-      }
+      read: (allowMissing = false): Promise<unknown> => readRecord(host, collection, 'self', allowMissing)
     };
   }
 

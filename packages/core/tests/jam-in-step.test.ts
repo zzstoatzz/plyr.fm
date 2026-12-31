@@ -234,7 +234,7 @@ for (const [what, answer, room] of [['someone let in goes along', undefined, 'k2
     const sockets: JamSocket[] = [], asked: string[] = []; let jam: ActiveJam | undefined, ended = 0, played = 0;
     const target = (): JamPlaybackTarget => ({ queue: [], index: 0, current: undefined, ready: false, buffering: false, position: () => 0, playing: () => false, load: async () => true, loaded: async () => {},
       seek: async () => {}, play() { played++; }, pause() {}, setQueue() {}, clear() {} });
-    const controls = createJamPlayback({ target, did: 'did:plc:guest', track: async () => track, changed: value => { jam = value; }, ended() { ended++; },
+    const controls = createJamPlayback({ target, did: 'did:plc:guest', track: async () => track, records: () => undefined, changed: value => { jam = value; }, ended() { ended++; },
       admitTo: async (_, key) => { asked.push(key); if (answer && asked.length === 1) throw answer; return { ticket: '', websocketUrl: 'ws://jam' }; },
       socket: () => { const socket = { readyState: 1, close() {}, send() {} } as unknown as JamSocket; sockets.push(socket); return socket; } });
     t.after(() => controls.close());

@@ -47,9 +47,9 @@ export function ChooseTrack({ several, onPress, children }: { several: boolean; 
     </View>
     <Text style={type(18, '400', theme.text)}>{several ? 'one file for a track,\nor several for an album.' : 'one file for a track.'}</Text>
     <Pressable accessibilityRole="button" accessibilityLabel="Choose audio" onPress={onPress}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 24, borderRadius: 24, backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1 })}>
-      <PlusCircle size={20} color={theme.onAccent} />
-      <Text style={type(16, '700', theme.onAccent)}>choose audio</Text>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: theme.large ? 16 : 24, paddingVertical: theme.large ? 8 : 0, borderRadius: 24, backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1 })}>
+      {!theme.large && <PlusCircle size={20} color={theme.onAccent} />}
+      <Text style={[type(16, '700', theme.onAccent), { flexShrink: 1 }]}>choose audio</Text>
     </Pressable>
     <Text style={type(13, '400', theme.faint)}>{several ? 'up to 1.5 GB each' : 'up to 100 MB'}</Text>
     {several && <Link href={{ pathname: '/create-album', params: { from: 'posted' } }} asChild>

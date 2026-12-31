@@ -32,10 +32,10 @@ function Owned({ auth, rkey, edit, onPlay }: { auth: Auth; rkey: string; edit: b
   const player = usePlaybackActions();
   const { list, maker, saving, edited } = useAdding(result.data ?? undefined, { mine: true, onlyYouList: true, reread: result.retry });
   const [editing, setEditing] = useState(edit);
-  const focus = useRef({ visited: false, retry: result.retry });
-  focus.current.retry = result.retry;
+  const focus = useRef({ visited: false, revisit: result.revisit });
+  focus.current.revisit = result.revisit;
   useFocusEffect(useCallback(() => {
-    if (focus.current.visited) focus.current.retry();
+    if (focus.current.visited) focus.current.revisit();
     focus.current.visited = true;
   }, []));
   if (result.data === undefined && !result.error) return <Status loading />;

@@ -8,7 +8,7 @@ import { Text } from './Text';
 export function LoadFailed({ what, message = `could not load ${what}.`, retry }: { what?: string; /** in place of "could not load …" */ message?: string; retry: () => void }) {
   const theme = useAppearance();
   return <View accessibilityRole="alert" style={styles.line}>
-    <Copy live>{message}</Copy>
+    <View style={styles.words}><Copy live>{message}</Copy></View>
     <Pressable accessibilityRole="button" accessibilityLabel={`try again. ${message}`} onPress={retry} style={({ pressed }) => [styles.retry, pressed && { opacity: 0.6 }]}>
       <Text style={{ color: theme.accent, fontFamily: theme.fontFamily, fontSize: 15 * theme.scale, fontWeight: '600' }}>try again</Text>
     </Pressable>
@@ -17,5 +17,6 @@ export function LoadFailed({ what, message = `could not load ${what}.`, retry }:
 
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 },
+  words: { flexShrink: 1 },
   retry: { minHeight: 44, justifyContent: 'center' },
 });

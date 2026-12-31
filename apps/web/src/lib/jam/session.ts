@@ -26,7 +26,7 @@ export async function startJam(key: string, { open, guest }: { open?: boolean; g
 	await openJamSpace(space, seed, { open, guest: guest?.did, check });
 	hosting.started(room, { open, guest });
 	// the music kept going while the space was made, and goes on into the jam
-	await player.joinJam(room, () => { check(); return joinJam({ agent }, room.host, room.key, () => capture() ?? seed); }, check, true);
+	await player.joinJam(room, named => { check(); return joinJam({ agent }, room.host, room.key, () => named(capture() ?? seed)); }, check, true);
 }
 
 export async function inviteToJam(key: string, guest: JamGuest) {

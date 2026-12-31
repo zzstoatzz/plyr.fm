@@ -5,6 +5,7 @@
 	import { trackArtwork } from '@plyr/next-core/artwork';
 	import { peopleShown } from '@plyr/next-core/jam-arrivals';
 	import { whoCanJoin } from '@plyr/next-core/jam-hosting';
+	import { JAM_NEEDS } from '@plyr/next-core/jam-records';
 	import { auth } from '$lib/auth';
 	import { faces, lookUp } from '$lib/account/faces.svelte';
 	import { jamRoomPath } from '$lib/jam-room';
@@ -16,6 +17,7 @@
 	import Icon from '$lib/ui/Icon.svelte';
 	import ImmersiveWash from '$lib/ui/ImmersiveWash.svelte';
 	import { hostedJam } from './hosting.svelte';
+	import { meetNeed } from './needs';
 	import JamBowl from './JamBowl.svelte';
 	import JamFaces from './JamFaces.svelte';
 	import JamSheet from './JamSheet.svelte';
@@ -76,6 +78,9 @@
 		{#if jam.state?.playing && !jam.pausing && !player.playing && !player.loading}
 			<button class="hero-pill primary wide" type="button" onclick={() => player.jamCommand({ action: 'play' })}>play audio on this device</button>
 		{/if}
+		{#if jam.needs}
+			<div class="needs"><p>{JAM_NEEDS[jam.needs].words}</p><button class="hero-pill primary" type="button" onclick={() => meetNeed(jam, jam.needs!)}>{JAM_NEEDS[jam.needs].action}</button></div>
+		{/if}
 		<button class="next" type="button" aria-label={next ? `Up next: ${next.metadata.title}. Open the jam’s queue` : 'Nothing up next. Open the jam’s queue'} onclick={showQueue}>
 			{#if next}<span class="thumb"><Artwork src={trackArtwork(next)} eager /></span>{:else}<span class="thumb plus"><Icon name="add" size={20} /></span>{/if}
 			<span class="words"><small>{next ? 'up next' : 'nothing up next'}</small><span class="truncate">{next?.metadata.title ?? 'add songs'}</span></span>
@@ -106,6 +111,7 @@
 	.title { font-size: 1.5rem; font-weight: 750; line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	.artist, .wait { color: var(--muted); }
 	.wait { min-height: 1.5em; margin-top: 0.35rem; font-size: var(--t-14); }
+	.needs { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.6rem 1rem; color: var(--muted); font-size: var(--t-14); text-align: center; }
 	footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 	.acts { display: flex; gap: 0.5rem; }
 	.wide { flex: 1 0 100%; }

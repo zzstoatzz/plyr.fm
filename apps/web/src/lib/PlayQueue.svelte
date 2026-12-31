@@ -7,7 +7,8 @@
 	import FaceStack from './jam/FaceStack.svelte';
 	import { faces, lookUp } from './account/faces.svelte';
 	import { jamRoomPath } from './jam-room';
-	import { addedBy, jamPeople } from '@plyr/next-core/jam-words';
+	import { jamPeople } from '@plyr/next-core/jam-words';
+	import { entryOf } from '@plyr/next-core/jam-records';
 	import { player } from './player.svelte';
 	import { toast } from './toast.svelte';
 	import { artistName, clock, trackHref } from './tracks';
@@ -27,7 +28,7 @@
 	// in a jam the queue is everyone's: who's here on top, and who added each track beside it
 	const jam = $derived(player.jam);
 	const whose = (did: string) => did === account.did ? 'you' : faces[did]?.name ?? 'someone';
-	const adders = $derived(jam?.state && jam.state.queue.length === player.queue.length ? jam.state.queue.map(track => addedBy(track.key)) : []);
+	const adders = $derived(jam?.state && jam.state.queue.length === player.queue.length ? jam.state.queue.map(track => entryOf(track.key)?.did) : []);
 	$effect(() => { for (const did of new Set([...jam?.here?.people ?? [], ...adders])) if (did) lookUp(did); });
 	const deviceQueue = $derived(account.did && !account.accountSync && !player.privateMode && !player.jam && !player.liveStation);
 	const start = $derived(player.index + 1);
@@ -406,8 +407,9 @@
 		{:else if nothingNext && jam}
 			<section aria-labelledby="jam-next"><div class="queue-head"><h2 id="jam-next">up next</h2></div>{@render addSongs()}</section>
 		{:else if nothingNext}
-			<p class="empty">add a track to hear it next.</p>
+			<p class="empty">{jam ? 'nothing up next.' : 'add a track to hear it next.'}</p>
 		{/if}
+		{#if jam && !jam.needs}<a class="add-songs" href={resolve('/search')}><span class="tile"><Icon name="add" size={20} /></span>add songs</a>{/if}
 		{#if !nothingNext}
 		<div class="upcoming-list">
 		{#if !reorderHint.seen && player.queue.length - start > 1}

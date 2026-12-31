@@ -44,8 +44,8 @@ export function TrackPresentation({ track, controls, stats, utilities, access, c
       </View>
       {track.metadata.album && <TrackAlbumLine track={track} />}
     </View>
-    <View style={styles.controls}>{controls}</View>
-    <View style={styles.tags}><Tags track={track} navigate={target => router.navigate(target)} centered testID="track-tags" /></View>
+    <View style={[styles.controls, theme.large && { flexWrap: 'wrap', rowGap: 12 }]}>{controls}</View>
+    <View style={[styles.tags, theme.large && { marginVertical: 0 }]}><Tags track={track} navigate={target => router.navigate(target)} centered testID="track-tags" /></View>
     {access}
     <View style={styles.stats}>{stats}</View>
     <View style={styles.utilities}>{utilities}</View>

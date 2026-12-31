@@ -37,7 +37,7 @@ export async function siriPlay(api: Api, request: SiriRequest, options: {
     if (options.loaded) return { resume: true };
     const queue = (await options.keepPlaying()).data;
     if (!queue.length) throw new SiriRefusal('plyr.fm has nothing to play right now');
-    return { track: queue[0], queue, label: 'keep playing' };
+    return { track: queue[0], queue, label: 'your suggestions' };
   }
   const target = request.target!;
   if (request.kind === 'track') {

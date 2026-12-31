@@ -4,12 +4,15 @@ import { Link } from 'expo-router';
 import { trackArtwork } from '@plyr/next-core/artwork';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Cover, Heading, Status, artistName, type Play } from './CatalogPieces';
-import { HomeShelf } from './HomeShelf';
+import { HomeShelf, useShelfCard } from './HomeShelf';
 import { cardSurface } from './materials';
 import { periodLabels } from './home-state';
 import { useTopTracks } from './use-top-tracks';
 import { Text } from './Text';
+import { stacked } from './stacked';
 import { PlayingArtworkOverlay } from './PlayingWave';
+import { pressLabel } from '@plyr/next-core/play-context';
+import { AddCorner } from './jam/AddGlyph';
 import { useTrackPlayback } from './playback-context';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useTrackPress } from './TrackPress';
@@ -26,8 +29,8 @@ export function HomeChart({ onPlay, refreshKey = 0 }: { onPlay: Play; refreshKey
     void refresh();
   }, [refreshKey, refresh]);
   const lines = [14, 12, 11].map(size => Math.ceil(size * colors.scale * 1.3));
-  const card = [cardSurface(colors), styles.card, { width: 220 * colors.scale }];
-  return <View style={styles.section}>
+  const card = [cardSurface(colors), styles.card, colors.large && [stacked.row, { padding: 14 }], { width: useShelfCard() }];
+  return <View style={[styles.section, colors.large && { gap: 12 }]}>
     <HomeShelf testID="home-chart" label="top tracks" busy={loading && !tracks.length} heading={<>
       <Heading>top tracks</Heading>
       <Pressable accessibilityRole="button" accessibilityLabel={`Top tracks period: ${periodLabels[period]}`}
@@ -49,16 +52,17 @@ export function HomeChart({ onPlay, refreshKey = 0 }: { onPlay: Play; refreshKey
 
 function ChartTrack({ entry: { track, period_like_count: likes }, onPlay, card, lines }: { entry: ChartEntry; onPlay: Play; card: StyleProp<ViewStyle>; lines: number[] }) {
   const colors = useAppearance();
-  const { playing, toggle } = useTrackPlayback(track);
+  const { playing, does, toggle } = useTrackPlayback(track);
   const { row, hold, menu } = useTrackPress(track);
   return <GestureDetector gesture={hold}><View ref={row} testID="home-chart-track" style={card}>
-    <Pressable testID="track-play-control" accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${track.metadata.title}`} onPress={() => toggle(() => onPlay(track))}
+    <Pressable testID="track-play-control" accessibilityRole="button" accessibilityLabel={pressLabel(does, track.metadata.title)} onPress={() => toggle(() => onPlay(track))}
       style={({ pressed }) => [StyleSheet.absoluteFill, { borderRadius: 8, backgroundColor: pressed ? colors.hover : 'transparent' }]} />
     <View pointerEvents="none">
-      <Cover uri={trackArtwork(track)} size={48} radius={6} />
+      <Cover uri={trackArtwork(track)} size={colors.grow(48, 2)} radius={6} />
       {playing && <PlayingArtworkOverlay />}
+      {(does === 'add' || does === 'added') && <AddCorner added={does === 'added'} />}
     </View>
-    <View pointerEvents="box-none" style={styles.text}>
+    <View pointerEvents="box-none" style={[styles.text, colors.large && stacked.words]}>
       <Link href={`/track/${track.id}`} asChild><Pressable accessibilityRole="link" accessibilityLabel={`Track details: ${track.metadata.title}`} hitSlop={{ top: 6, bottom: 2, right: 8 }} style={styles.link}>
         <Text numberOfLines={1} style={{ color: colors.text, fontSize: 14 * colors.scale, lineHeight: lines[0], fontWeight: '600' }}>{track.metadata.title}</Text>
       </Pressable></Link>

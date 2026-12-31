@@ -17,6 +17,7 @@ import { createPds, TrackRevisionConflict, type MediaFile } from '../pds';
 import { isOpen } from '@plyr/next-core/access/policy';
 import { recordTags } from '@plyr/next-core/publishing/track-tags';
 import { TagsField } from './TagsField';
+import { TrackVersions } from './TrackVersions';
 import { ContentLabels } from './ContentLabels';
 import { recordSelfLabels } from '@plyr/next-core/content-labels';
 import { clock } from '@plyr/next-core/chapters';
@@ -42,6 +43,7 @@ import { usePlaybackActions } from '../playback-context';
 import { trackIdFromUri, type AwaitStatus, type Track } from '@plyr/next-core/api';
 import { editableTrack, type EditableTrack } from '@plyr/next-core/publishing/editable-track';
 import type { TrackRevision } from '@plyr/next-core/publishing/track-edits';
+import type { TrackVersion } from '@plyr/next-core/publishing/track-versions';
 import { LoadFailed } from '../LoadFailed';
 import { useTrackAddress, type FindTrack } from '../track-address';
 
@@ -132,6 +134,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
   const [sexual, setSexual] = useState(() => recordSelfLabels(record).includes('sexual'));
   const [artwork, setArtwork] = useState<MediaFile | null>();
   const [audio, setAudio] = useState<MediaFile>();
+  const [duration, setDuration] = useState(track.metadata.duration_seconds);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -217,6 +220,14 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
     } finally { if (current()) { setBusy(false); feedback.busy(false); } }
   }
 
+  /** An earlier version is back: what's typed here stays, and saves on top of the record as it is now. */
+  async function audioChanged(version: TrackVersion) {
+    const read = await source.revision();
+    if (!current()) return;
+    latestRevision.current = read;
+    setDuration(version.durationSeconds ?? null);
+  }
+
   function confirmDelete() {
     confirmTrackDelete(track.metadata.title, hidden, () => void save(true));
   }
@@ -271,12 +282,13 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
     {signInToEdit && <><Copy>sign in again to change anything but who can listen.</Copy>
       <Action label="Sign in again" href={{ pathname: '/login', params: { return_to: `/edit-track/${encodeURIComponent(track.id)}` } }} /></>}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-      {!!track.metadata.duration_seconds && <Chip strong label={clock(track.metadata.duration_seconds)} />}
+      {!!duration && <Chip strong label={clock(duration)} />}
       {audio ? <><Chip label={`new audio · ${audio.name}`} /><Chip label="keep current audio" onPress={busy ? undefined : () => setAudio(undefined)} /></>
         : replaceable && <Chip icon={Waveform} label="replace audio" onPress={busy || conflict ? undefined : chooseAudio} />}
+      {replaceable && <TrackVersions uri={track.record.uri} title={track.metadata.title} cover={track.media?.artwork?.url ?? undefined} auth={auth} disabled={busy || conflict || saved} onRestored={audioChanged} />}
     </View>
     {artwork === null && <Copy>the cover will be removed when you save.</Copy>}
-    {audio && <Copy>the new audio uploads in the background and the track plays its current audio until it’s ready. title, likes and playlists stay. keep your original: this can't be undone here.</Copy>}
+    {audio && <Copy>the new audio uploads in the background and the track plays its current audio until it’s ready. title, likes and playlists stay. the audio it has now stays under versions, so you can put it back.</Copy>}
     {!title.trim() && <FieldError>a track needs a title.</FieldError>}
     <View style={{ gap: 8 }} onLayout={event => { if (!revealed.current) { revealed.current = true; scrollTo?.(Math.max(0, event.nativeEvent.layout.y - 8)); } }}>
       <AccessSection dense access={access} onChange={next => { setAccess(next); setError(undefined); }} options={options} onOptions={setOptions}

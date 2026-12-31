@@ -38,7 +38,7 @@ export function IconPacks() {
   const missing = worn && worn.uri === on && !isLocalPack(on) && !packs.some(pack => pack.uri === on) ? worn : undefined;
   const faces = useFaces([...new Set(packs.map(pack => pack.did))].filter(maker => maker !== did && maker !== PLYR_DID));
   const by = (maker: string) => maker === did ? 'you' : maker === PLYR_DID ? 'plyr.fm' : faces[maker]?.name;
-  return <Page title="icon packs">
+  return <Page>
     <Copy>tap one to wear it. only you see it.</Copy>
     <IconColors />
     <PackCard name="plyr.fm's" note="the usual" icons={{}} on={!on} onWear={wearOurs} />

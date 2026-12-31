@@ -8,6 +8,8 @@ import { artistName, Cover } from '../CatalogPieces';
 import { Check, Heart, Plus, Tag, Waveform } from '../icons';
 import { PlayGlyph } from '../PlayerGlyph';
 import { PlayingArtworkOverlay } from '../PlayingWave';
+import { pressLabel } from '@plyr/next-core/play-context';
+import { AddCorner } from '../jam/AddGlyph';
 import { usePlaybackActions, useTrackPlayback } from '../playback-context';
 import { Text } from '../Text';
 
@@ -17,13 +19,13 @@ const marks = { wave: Waveform, heart: Heart, tag: Tag };
 export function PickRow({ track, pick, added = false, add }: { track: Track; pick?: PlaylistPick; added?: boolean; add: () => void }) {
   const theme = useAppearance();
   const player = usePlaybackActions();
-  const { current, playing, toggle } = useTrackPlayback(track);
+  const { current, playing, does, toggle } = useTrackPlayback(track);
   const title = track.metadata.title || 'untitled';
   const Mark = pick && typeof pick.mark === 'string' ? marks[pick.mark] : undefined;
   return <View style={styles.row}>
-    <Pressable accessibilityRole="button" accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${title}`} onPress={() => toggle(() => player.play(track))}>
+    <Pressable accessibilityRole="button" accessibilityLabel={pressLabel(does, title)} onPress={() => toggle(() => player.play(track))}>
       <Cover uri={trackArtwork(track)} size={52} radius={7} />
-      {playing ? <PlayingArtworkOverlay /> : <View aria-hidden pointerEvents="none" style={styles.play}><PlayGlyph size={13} color="#fff" /></View>}
+      {playing ? <PlayingArtworkOverlay /> : does === 'add' || does === 'added' ? <AddCorner queue added={does === 'added'} /> : <View aria-hidden pointerEvents="none" style={styles.play}><PlayGlyph size={13} color="#fff" /></View>}
     </Pressable>
     <Link href={{ pathname: '/track/[id]', params: { id: track.id } }} asChild>
       <Pressable accessibilityRole="link" accessibilityLabel={`${title} by ${artistName(track)}${pick ? `, ${pick.why}` : ''}`} style={styles.words}>

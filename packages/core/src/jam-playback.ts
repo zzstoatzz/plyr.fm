@@ -2,6 +2,8 @@ import { PlainError, sayFailure } from './plain-error.ts';
 import type { Track } from './api.ts';
 import { notThere } from './moved-track.ts';
 import { unavailable } from './personal-queue.ts';
+import { JAM_NEEDS, JAM_RECORDS_VERSION, NEW_JAMS_RECORD, type JamNeed, type JamRecords } from './jam-records.ts';
+import type { InitialJam } from './jam-space.ts';
 import { MAX_QUEUE_TRACKS } from './queue-state.ts';
 import { isPrivateTrack } from './track-access.ts';
 import type { JamAdded } from './jam-words.ts';
@@ -37,6 +39,8 @@ export interface ActiveJam {
   pausing?: boolean;
   pendingSeekMs?: number;
   error?: string;
+  /** what stands between this account and adding songs: its sign-in, or an app too old for the jam's records */
+  needs?: JamNeed;
   /** who is in it right now; undefined until the coordinator says */
   here?: JamPeople;
 }
@@ -64,7 +68,7 @@ export function initialJam(track: Track, capture?: {
   const after = capture?.tracks.slice(capture.index + 1).flatMap(shareable) ?? [];
   const seconds = capture?.position ?? 0;
   const positionMs = Number.isFinite(seconds) ? Math.min(ref.durationMs, Math.max(0, Math.round(seconds * 1000))) : 0;
-  return { queue: [...before, ref, ...after], index: before.length, playing: capture?.playing ?? false, positionMs };
+  return { queue: [...before, ref, ...after], index: before.length, playing: capture?.playing ?? false, positionMs, recordsVersion: NEW_JAMS_RECORD ? JAM_RECORDS_VERSION : undefined };
 }
 
 interface JamPlaybackOptions {
@@ -72,6 +76,8 @@ interface JamPlaybackOptions {
   did: string | null;
   socket: NonNullable<JamConnectionOptions['socket']>;
   track(id: string): Promise<Track>;
+  /** Where this account writes what it does in a jam; undefined until its sign-in allows that. */
+  records(room: { host: string; key: string }): JamRecords | undefined;
   changed(jam: ActiveJam | undefined): void;
   /** Asks to join the jam a host started after the one this device was in. */
   admitTo(host: string, key: string): Promise<{ ticket: string; websocketUrl: string }>;
@@ -82,6 +88,8 @@ interface JamPlaybackOptions {
 export function createJamPlayback(options: JamPlaybackOptions) {
   const { target } = options;
   let session: JamConnection | undefined;
+  let records: JamRecords | undefined;
+  let arrived = false;
   let active: ActiveJam | undefined;
   let generation = 0;
   const cache = new Map<string, Track>();
@@ -247,7 +255,10 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     if (active?.canSeek && state.playing && state.index + 1 < state.queue.length) connection.command({ action: 'selectTrack', index: state.index + 1 }, state);
   }
 
-  function disconnect() {
+  function disconnect(left: boolean) {
+    void records?.stop(left);
+    records = undefined;
+    arrived = false;
     generation++;
     stateVersion++;
     synchronization++;
@@ -264,7 +275,7 @@ export function createJamPlayback(options: JamPlaybackOptions) {
   }
 
   function leave(restore = true) {
-    disconnect();
+    disconnect(true);
     options.changed(undefined);
     target().pause();
     const solo = saved;
@@ -279,7 +290,7 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     } else target().clear();
   }
 
-  function join(input: { host: string; key: string; admit: () => Promise<{ ticket: string; websocketUrl: string }> }) {
+  function join(input: { host: string; key: string; admit: (named: (initial: InitialJam) => InitialJam) => Promise<{ ticket: string; websocketUrl: string }> }) {
     if (active?.host === input.host && active.key === input.key && session) return;
     const solo = saved ?? { queue: target().queue, index: target().index, position: target().position() };
     if (session) leave(false);
@@ -287,13 +298,14 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     for (const track of target().queue) if (track.record.cid) cache.set(`${track.id}/${track.record.cid}`, track);
     active = { host: input.host, key: input.key, canSeek: previousAccount === input.host, phase: 'connecting' };
     options.changed(active);
+    const named = starting(input);
     const connection = new JamConnection({
-      admit: input.admit, socket: options.socket,
+      admit: () => input.admit(named), socket: options.socket,
       onState: (state, force) => {
         const before = active?.state;
         if (before?.epoch !== state.epoch || before.occurrence !== state.occurrence || optimisticPlaying === state.playing) intend(undefined);
         const changed = before?.epoch !== state.epoch || before.occurrence !== state.occurrence;
-        update({ state, error: undefined, ...(changed ? { pendingSeekMs: undefined } : {}) });
+        update({ state, needs: needs(state), error: undefined, ...(changed ? { pendingSeekMs: undefined } : {}) });
         synchronize(state, force, connection);
       },
       onResult: (intent, outcome) => {
@@ -320,6 +332,8 @@ export function createJamPlayback(options: JamPlaybackOptions) {
   async function goOn(host: string, key: string | undefined) {
     const over = session;
     target().pause();
+    void records?.over();
+    records = undefined;
     let ticket: { ticket: string; websocketUrl: string } | undefined;
     // anything but a no is tried again once this device is on its way there
     if (key) try { ticket = await options.admitTo(host, key); } catch (failure) { if (failure instanceof JamAccessDenied) key = undefined; }
@@ -364,7 +378,8 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     // songs that are over make room for new ones
     const space = MAX_QUEUE_TRACKS - (room.queue.length - room.index);
     if (space <= 0) return { outcome: 'full', count: 0 };
-    const added = refs.slice(0, space);
+    const added = recorded(refs.slice(0, space));
+    if (!added?.length) return { outcome: 'not ready', count: 0 };
     for (const track of fresh) if (track.record.cid) cache.set(`${track.id}/${track.record.cid}`, track);
     const done = !room.queue.length || room.index === room.queue.length - 1 && over(room, session);
     const sent = session.mergeQueue((queue, index) => {
@@ -401,10 +416,45 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     return undefined;
   }
 
+  /** What keeps this account from adding songs; every song in a jam with records has one, saying who added it. */
+  function needs(state: JamState): JamNeed | undefined {
+    openRecords(state);
+    const version = state.recordsVersion ?? undefined;
+    return version === undefined ? undefined : version !== JAM_RECORDS_VERSION ? 'update' : records ? undefined : 'permission';
+  }
+
+  /** Songs this account is adding, each with its record; undefined when it can't. An edit the room can't take now leaves no records behind. */
+  function recorded(refs: JamTrack[]): JamTrack[] | undefined {
+    const state = session?.state;
+    if (!refs.length || !state || state.recordsVersion == null) return refs;
+    const missing = needs(state);
+    if (missing) { update({ needs: missing, error: JAM_NEEDS[missing].words }); return undefined; }
+    return session!.takes() ? records!.add(refs) : refs;
+  }
+
+  function openRecords(state: JamState) {
+    if (!active || arrived || state.recordsVersion !== JAM_RECORDS_VERSION) return;
+    records ??= options.records(active);
+    if (records) { arrived = true; records.arrive(); }
+  }
+
+  /** The songs a jam starts with are its host's to record. Asked again on a retry, a song keeps the record it got. */
+  function starting(room: { host: string; key: string }) {
+    const given = new Map<string, string | undefined>();
+    return (initial: InitialJam): InitialJam => {
+      if (initial.recordsVersion === undefined) return initial;
+      records ??= options.records(room);
+      if (!records) throw new PlainError(JAM_NEEDS.permission.words);
+      for (const item of records.add(initial.queue.filter((item, at, all) => !given.has(item.uri) && all.findIndex(other => other.uri === item.uri) === at))) given.set(item.uri, item.key);
+      return { ...initial, queue: initial.queue.map(item => ({ ...item, key: given.get(item.uri) })) };
+    };
+  }
+
   function playNext(tracks: Track[]) {
     if (!active) return false;
     const refs = references(tracks);
-    if (refs?.length) session?.insertNext(refs);
+    const added = refs && recorded(refs);
+    if (added?.length) session?.insertNext(added);
     return true;
   }
 
@@ -483,12 +533,12 @@ export function createJamPlayback(options: JamPlaybackOptions) {
   }
 
   function close() {
-    disconnect();
+    disconnect(false);
     saved = undefined;
     cache.clear();
     fetching.clear();
   }
 
   return { join, leave, command, pickLook, add, playAdded, editQueue, playNext, toggle, setPlaying, active: () => !!active,
-    state: () => active?.state, observe, ended, setAccount, close };
+    state: () => active?.state, needs: () => session?.state && needs(session.state), observe, ended, setAccount, close };
 }
