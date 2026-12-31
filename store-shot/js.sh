@@ -11,6 +11,7 @@ edit('packages/core/src/api.ts', [
   ['const sendProblem = (uri: string | null, problem: PlaybackProblemReport) =>', 'const sendProblem = async (_uri: string | null, _problem: PlaybackProblemReport): Promise<unknown> => ({});\n\tconst _unsent = (uri: string | null, problem: PlaybackProblemReport) =>'],
 ]);
 edit('apps/ios/src/api-client.ts', [['export async function reportCrash(crash: Crash) {', 'export async function reportCrash(crash: Crash) {\n  if (crash) return;']]);
+edit('apps/ios/src/selling/storefront.ts', [['if (!found || found === country) return;', 'if (found || !found) return;']]);
 edit('packages/core/src/atlas/load.ts', [["if (!isAtlas(data)) throw new PlainError('could not read the atlas.');", `if (!isAtlas(data)) throw new PlainError('could not read the atlas.');
 		const left = new Set([344164641, 1935086220, 3111846472, 3576007100]), key = (id: string) => { let h = 2166136261; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; };
 		data.points = data.points.filter(point => !left.has(key(point.id)));`]]);

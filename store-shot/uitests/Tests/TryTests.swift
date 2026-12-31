@@ -56,7 +56,7 @@ final class TryTests: XCTestCase {
     let got = app.buttons["got it"].firstMatch
     if got.waitForExistence(timeout: 5) { got.tap(); sleep(2) }
     close.tap(); sleep(2); mini.tap(); sleep(3); shot("now-playing")
-    sleep(1); for at in 1...1 { shot("now-playing-\(at)"); sleep(3) }
+    sleep(88); for at in 1...8 { shot("now-playing-\(at)"); sleep(3) }
   }
 
   func test04Jam() {
