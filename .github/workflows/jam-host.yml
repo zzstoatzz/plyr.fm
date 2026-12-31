@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   OLD: f03903caddcc788e3d0540b955629d8f628a6d06
-  NEW: a22faa79f79c07ce66f9f91fc25111faafac6a0c
+  NEW: 33c4d576c432806227966c68e721d1b31a08385d
   WEB: 72a873ed6087bad3596b2ce3690743949009ce72
   SERVICE: 20ce7f953696b52800ea0402f3f63a5991dc2a54
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
@@ -24,14 +24,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [OLD, NEW]
+        part: [NEW]
     steps:
       - uses: actions/checkout@v4
       - name: get the app and the site
         run: |
           npm i -g bun; brew install -q redis xcodegen
           git clone --filter=blob:none --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr"
-          cd "$RUNNER_TEMP/plyr"; git fetch -q origin jam-moved-service jam-old-links one-jam-ios b79-next
+          cd "$RUNNER_TEMP/plyr"; git fetch -q origin jam-moved-service jam-old-links one-jam-ios b79-next silent-start
           git worktree add -q "$RUNNER_TEMP/web" "$WEB"; git worktree add -q "$RUNNER_TEMP/service" "$SERVICE"
           git checkout -q "$OLD"; bun install --frozen-lockfile
       - id: bin
