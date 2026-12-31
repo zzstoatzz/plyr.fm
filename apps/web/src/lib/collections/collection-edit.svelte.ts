@@ -88,9 +88,12 @@ export function editCollection({ account, list, hidden, saved }: {
 			// a name typed while this was on its way stays
 			if (name === savedName) name = title;
 			savedName = title;
-			// what was moved, taken out or added while it was on its way stays that way
-			entries = carryEntries(held, uris, entries);
-			held = uris;
+			// what was moved, taken out or added while it was on its way stays that way. the same list is left alone:
+			// a new one would drop a row that's being dragged right now
+			if (uris.length !== held.length || uris.some((uri, index) => uri !== held[index])) {
+				entries = carryEntries(held, uris, entries);
+				held = uris;
+			}
 			ready = true;
 		} catch (failure) {
 			if (current()) problem = sayFailure(failure, `could not open this ${noun}.`);

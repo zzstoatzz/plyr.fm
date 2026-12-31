@@ -203,7 +203,7 @@ async function check(browser, accounts, width, scheme) {
   const row = title => main.locator('.members li').filter({ hasText: title });
   const order = () => main.locator('.members li .title').allInnerTexts();
   const settled = () => page.waitForFunction(() => !document.getAnimations().some(animation => animation.playState === 'running' && animation.effect?.target?.closest?.('.members')));
-  async function dragOnto(title, over, { handle = false } = {}) {
+  async function dragOnto(title, over, { handle = false, midway } = {}) {
     await settled();
     await row(title).scrollIntoViewIfNeeded();
     const from = await (handle ? row(title).locator('.drag-handle') : row(title)).boundingBox(), to = await row(over).boundingBox();
@@ -212,6 +212,8 @@ async function check(browser, accounts, width, scheme) {
     await page.mouse.down();
     await page.mouse.move(x, end, { steps: 8 });
     await capture('dragging');
+    await midway?.();
+    await page.mouse.move(x, end + 1);
     await page.mouse.up();
     await settled();
   }
@@ -319,10 +321,12 @@ async function check(browser, accounts, width, scheme) {
     await dragOnto('Beta', 'Alpha');
     assert.deepEqual(await order(), ['Beta', 'Alpha'], 'a drag straight after pressing edit counts');
     assert.ok(await button('save').isDisabled());
-    slowRead.resolve();
-    await page.waitForFunction(() => [...document.querySelectorAll('main button')].some(node => node.textContent.trim() === 'save' && node.offsetParent && !node.disabled));
-    assert.deepEqual(await order(), ['Beta', 'Alpha'], 'and is kept once the read arrives');
-    await dragOnto('Alpha', 'Beta');
+    await dragOnto('Alpha', 'Beta', { midway: async () => {
+      slowRead.resolve();
+      await page.waitForFunction(() => [...document.querySelectorAll('main button')].some(node => node.textContent.trim() === 'save' && node.offsetParent && !node.disabled));
+      assert.deepEqual(await order(), ['Beta', 'Alpha'], 'it is kept once the read arrives');
+      assert.equal(await main.locator('.members li.lifted').count(), 1, 'and a row in the air stays there');
+    } });
     await main.getByRole('textbox', { name: 'playlist name' }).fill('Their order');
     // a version of a track the playlist doesn't name is still that track
     assert.deepEqual(await order(), ['Alpha', 'Beta']);
