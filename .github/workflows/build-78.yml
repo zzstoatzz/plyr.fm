@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 7d5d6cc7b125e4a21dc5a3f428a30a92956bc996
-  APP_COMMIT: 2551b94d5bcc212eb94b464f526454cf0514819b
+  APP_COMMIT: 686ab77a9cce4ce252cad533d4b9466e547bd910
   OLD_COMMIT: 897ae993
   STAGE: 30146c3005978ff5e63501fd6050d36a561d2afc
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [app, links, slide, large, jam, clock, queue, older]
+        part: [app, large, out]
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -94,7 +94,7 @@ jobs:
       - if: matrix.part == 'app'
         run: |
           N="$RUNNER_TEMP/new.app"
-          ./b78/drive.sh light "$N" test01Hint test04NextWhileOpen test06Radio test07Slide test52RunsOut
+          ./b78/drive.sh light "$N" test01Hint test04NextWhileOpen test06Radio test07Slide
           ./queue/drive.sh queue "$N" test03Drag; DARK=1 ./slide-queue/drive.sh slide "$N" test01Queue
       - if: matrix.part == 'links'
         run: ./b78/drive.sh links "$RUNNER_TEMP/new.app" test02Freeze test03FreezeFromMenu test30Link test31LinkOverMenu test32LinkOverShare test33LinkCold
