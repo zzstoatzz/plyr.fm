@@ -273,7 +273,9 @@ try {
   try {
     if (space) {
       const removed = await hostRpc('space.deleteSpace', { space }, session.accessJwt);
-      assert.ok(removed.ok || removed.status === 404, `fixture Space deletion returned HTTP ${removed.status}`);
+      // the app has usually deleted it by now
+      const absent = !removed.ok && (await removed.json().catch(() => ({}))).error === 'SpaceNotFound';
+      assert.ok(removed.ok || absent, `fixture Space deletion returned HTTP ${removed.status}`);
       console.log(removed.ok ? 'deleted the exact private fixture Space' : 'fixture Space was already absent');
     }
   } catch (error) { errors.push(error); }
