@@ -1,0 +1,85 @@
+name: the iphone app hosts a jam
+# temporary: the real iPhone app in a simulator hosts a jam on real servers of this machine, with a browser beside it
+on:
+  push:
+    branches: [try-iphone-77]
+    paths: ['jam-host/**', '.github/workflows/jam-host.yml']
+permissions:
+  contents: read
+env:
+  OLD: f03903caddcc788e3d0540b955629d8f628a6d06
+  NEW: a32b9a6907db73597faca931bd36eb64aeda90d1
+  WEB: 903f3f74e63b279ab67d09089c1f625cc4d01eae
+  SERVICE: d91c88d027572514fb63c750a75616d1aca05639
+  EXPO_PUBLIC_SITE_URL: https://plyr.fm
+  LANG: en_US.UTF-8
+  EXPO_NO_TELEMETRY: 1
+jobs:
+  try:
+    runs-on: macos-26
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [OLD, NEW]
+    steps:
+      - uses: actions/checkout@v4
+      - name: get the app and the site
+        run: |
+          npm i -g bun; brew install -q redis xcodegen
+          git clone --filter=blob:none --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr"
+          cd "$RUNNER_TEMP/plyr"; git fetch -q origin jam-moved-service jam-old-links one-jam-ios b79-next
+          git worktree add -q "$RUNNER_TEMP/web" "$WEB"; git worktree add -q "$RUNNER_TEMP/service" "$SERVICE"
+          git checkout -q "$OLD"; bun install --frozen-lockfile
+      - id: bin
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/bin
+          key: jam-servers-${{ env.SERVICE }}
+      - name: build the account server and the jams service
+        if: steps.bin.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/zig" "$RUNNER_TEMP/bin"; curl -fsSL https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz | tar -xJ -C "$RUNNER_TEMP/zig" --strip-components 1
+          export PATH="$RUNNER_TEMP/zig:$PATH"
+          git clone -q --depth 1 --branch v0.32.0 https://tangled.org/zat.dev/zds "$RUNNER_TEMP/zds"
+          (cd "$RUNNER_TEMP/zds" && zig build && cp zig-out/bin/zds "$RUNNER_TEMP/bin/")
+          (cd "$RUNNER_TEMP/service/services/api" && zig build && cp zig-out/bin/plyr-backend "$RUNNER_TEMP/bin/")
+      - name: build the site
+        run: |
+          cd "$RUNNER_TEMP/web"; bun install --frozen-lockfile > /dev/null
+          sed -i '' -e 's/duration_seconds: 120 + index \* 31/duration_seconds: 40/' -e 's/8000 \* 240 \* 2/8000 * 40 * 2/' apps/web/scripts/fixture-catalog.cjs
+          grep -c 'duration_seconds: 40\|8000 \* 40 \* 2' apps/web/scripts/fixture-catalog.cjs
+          cd apps/web; bun run build > "$RUNNER_TEMP/web.log" 2>&1 || { tail -20 "$RUNNER_TEMP/web.log"; exit 1; }
+          npx playwright install chromium | tail -1
+      - id: shell
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/shell
+          key: iphone-shell-${{ env.OLD }}-team
+      - name: build the app for the simulator
+        if: steps.shell.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/plyr/apps/ios"
+          node -e "const f='app.json',fs=require('fs'),j=JSON.parse(fs.readFileSync(f));j.expo.updates.enabled=false;fs.writeFileSync(f,JSON.stringify(j,null,2))"
+          npx expo prebuild --platform ios --no-install
+          (cd ios && pod install) | tail -5
+          W=$(ls -d ios/*.xcworkspace); S=$(basename "$W" .xcworkspace)
+          xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=65M396B5CL > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
+      - name: put this version's JavaScript in
+        run: ./jam-host/js.sh "$${{ matrix.part }}" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
+      - name: build the hands
+        run: |
+          (cd jam-host/uitests && xcodegen)
+          xcodebuild build-for-testing -quiet -project jam-host/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
+      - run: ./jam-host/drive.sh "$RUNNER_TEMP/new.app"
+        env:
+          PART: ${{ matrix.part }}
+          SONGS: 8
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jam-${{ matrix.part }}
+          path: shots
+          retention-days: 1
