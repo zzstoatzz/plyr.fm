@@ -53,7 +53,7 @@ export function useChapterWheel({ chapters, current, seek, onPreview, onActive, 
   const rolling = useRef(false);
   const ticked = useRef(0);
   const gesture = useRef<{ last: number; moved: boolean; hold?: ReturnType<typeof setTimeout> } | null>(null);
-  const flick = useRef<{ last: number; moved: boolean; velocity: number } | null>(null);
+  const flick = useRef<{ from: number; last: number; moved: boolean; velocity: number } | null>(null);
   const drawn = useRef(new Animated.Value(0)).current;
   const bloom = useRef(new Animated.Value(0)).current;
   const words = useRef(new Animated.Value(0)).current;
@@ -99,7 +99,7 @@ export function useChapterWheel({ chapters, current, seek, onPreview, onActive, 
     return () => drawn.removeListener(id);
   }, [drawn, chapters]);
 
-  const handlers = useRef({ close() {}, lineBegin() {}, lineMove(_dx: number, _dy: number, _velocity: number) {}, lineEnd(_canceled: boolean) {}, wheelBegin() {}, wheelMove(_dy: number, _velocity: number) {}, wheelEnd(_y: number) {} });
+  const handlers = useRef({ close() {}, lineBegin() {}, lineMove(_dx: number, _dy: number, _velocity: number) {}, lineEnd(_canceled: boolean) {}, wheelBegin(_touch: number) {}, wheelMove(_dy: number, _velocity: number) {}, wheelEnd(_y: number, _touch: number) {} });
   const lineActive = useRef(false);
   const linePan = usePanGesture({
     runOnJS: true, enabled: !!seek, block: blocks, minDistance: 4,
@@ -109,9 +109,9 @@ export function useChapterWheel({ chapters, current, seek, onPreview, onActive, 
   });
   const wheelPan = usePanGesture({
     runOnJS: true, enabled: mode === 'browse', block: blocks, minDistance: 4,
-    onBegin: () => handlers.current.wheelBegin(),
+    onBegin: event => handlers.current.wheelBegin(event.absoluteY),
     onUpdate: event => handlers.current.wheelMove(event.translationY, event.velocityY),
-    onFinalize: event => handlers.current.wheelEnd(event.y),
+    onFinalize: event => handlers.current.wheelEnd(event.y, event.absoluteY),
   });
 
   const chapter = chapters[current];
@@ -209,11 +209,11 @@ export function useChapterWheel({ chapters, current, seek, onPreview, onActive, 
     if (modeRef.current === 'closed') show('browse');
     else setMode('browse');
   }
-  function wheelBegin() {
+  function wheelBegin(touch: number) {
     if (modeRef.current !== 'browse') return;
     // a touch on a pill that's still rolling only stops it
     drawn.stopAnimation(value => { at.current = value; });
-    flick.current = { last: 0, moved: rolling.current, velocity: 0 };
+    flick.current = { from: touch, last: 0, moved: rolling.current, velocity: 0 };
     rolling.current = false;
   }
   function wheelMove(dy: number, velocity: number) {
@@ -224,8 +224,11 @@ export function useChapterWheel({ chapters, current, seek, onPreview, onActive, 
     roll((state.last - dy) / STEP);
     state.last = dy;
   }
-  function wheelEnd(y: number) {
+  function wheelEnd(y: number, touch: number) {
     const state = flick.current;
+    // when the phone is busy a quick flick can be over before any of its moves arrive: it's still not a tap
+    const travel = state && !state.moved ? touch - state.from : 0;
+    if (Math.abs(travel) > 10) wheelMove(travel, travel / 0.1);
     flick.current = null;
     if (!state) return;
     if (state.moved) {
