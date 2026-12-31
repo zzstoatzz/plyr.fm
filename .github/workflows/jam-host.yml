@@ -32,7 +32,7 @@ jobs:
           git worktree add -q "$RUNNER_TEMP/web" "$WEB"; git worktree add -q "$RUNNER_TEMP/service" "$SERVICE"
           git checkout -q "$OLD"; bun install --frozen-lockfile
       - id: bin
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/bin
           key: jam-servers-${{ env.SERVICE }}
@@ -44,6 +44,12 @@ jobs:
           git clone -q --depth 1 --branch v0.32.0 https://tangled.org/zat.dev/zds "$RUNNER_TEMP/zds"
           (cd "$RUNNER_TEMP/zds" && zig build && cp zig-out/bin/zds "$RUNNER_TEMP/bin/")
           (cd "$RUNNER_TEMP/service/services/api" && zig build && cp zig-out/bin/plyr-backend "$RUNNER_TEMP/bin/")
+      - if: steps.bin.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/bin
+          key: jam-servers-${{ env.SERVICE }}
       - name: build the site
         run: |
           cd "$RUNNER_TEMP/web"; bun install --frozen-lockfile > /dev/null
@@ -52,7 +58,7 @@ jobs:
           cd apps/web; bun run build > "$RUNNER_TEMP/web.log" 2>&1 || { tail -20 "$RUNNER_TEMP/web.log"; exit 1; }
           npx playwright install chromium | tail -1
       - id: shell
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/shell
           key: iphone-shell-${{ env.OLD }}-team
@@ -67,6 +73,12 @@ jobs:
           W=$(ls -d ios/*.xcworkspace); S=$(basename "$W" .xcworkspace)
           xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=65M396B5CL > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
+      - if: steps.shell.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/shell
+          key: iphone-shell-${{ env.OLD }}-team
       - name: put this version's JavaScript in
         run: ./jam-host/js.sh "$${{ matrix.part }}" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
       - name: build the hands

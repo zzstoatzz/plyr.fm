@@ -90,6 +90,12 @@ async function together(page, number, what, { phone = true, seconds = 20 } = {})
 /** Waits for the song that's on to end, by the laptop's own sound. */
 const over = async page => { const { position } = await beside(page); await wait(Math.max(0, LENGTH - position) * 1000 + 300); };
 
+/** A slow machine can lose a press that comes before the page is ready. */
+async function signIn(who) {
+  who.page.setDefaultTimeout(60000);
+  for (let turn = 1; ; turn++) try { await who.page.goto(site + '/'); await who.signIn('/'); return; } catch (error) { if (turn === 3) throw error; log('signing in again'); }
+}
+
 (async () => {
   const suffix = Date.now().toString(36), [ana, bo] = ['ana', 'bo'].map(name => name + '-' + suffix + '.test');
   const accounts = await fixtureAccounts([ana, bo].map(handle => handle.replace('.test', '')));
@@ -101,12 +107,13 @@ const over = async page => { const { position } = await beside(page); await wait
   const host = accounts[ana].did, link = key => '/jam/' + encodeURIComponent(host + '~' + key);
   try {
     check(!!await until(() => app?.did === host, 240), 'the app opened, signed in as the host');
+    const guest = await person(browser, accounts, bo, 5312, desk), page = guest.page;
+    await signIn(guest);
     order({ do: 'play', ids: songs.map(song => song.id) });
     check(!!await until(() => app.playing && app.position > 0.5, 40), 'the phone plays song 1');
     order({ do: 'jam', key: 'first' + suffix });
     check(!!await until(() => app.jam?.phase === 'connected' && app.jam.playing, 30), 'the phone hosts a jam');
-    const guest = await person(browser, accounts, bo, 5312, desk), page = guest.page;
-    await page.goto(site + '/'); await guest.signIn(link('first' + suffix)); await page.getByRole('button', { name: 'join', exact: true }).click();
+    await guest.go(site + link('first' + suffix)); await page.getByRole('button', { name: 'join', exact: true }).click();
     await page.getByText('ana is hosting', { exact: true }).waitFor(); await photo('joined', page);
     let on = app.jam.index + 1;
     await together(page, on, 'the laptop joined');
@@ -144,7 +151,7 @@ const over = async page => { const { position } = await beside(page); await wait
 
     // the host starts another jam on a laptop: one jam, so the phone and the guest go along
     const laptop = await person(browser, accounts, ana, 5311, desk);
-    await laptop.signIn('/'); const own = laptop.page;
+    await signIn(laptop); const own = laptop.page;
     await own.getByTestId('home-track-row').first().getByRole('button', { name: /^play/i }).click(); await sounding(own);
     if (!await own.getByRole('button', { name: 'Start a jam', exact: true }).isVisible()) await own.getByTestId('player-dock').getByRole('button', { name: 'Queue', exact: true }).click();
     await laptop.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: site });
