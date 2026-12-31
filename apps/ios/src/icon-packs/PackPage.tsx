@@ -34,7 +34,7 @@ export function PackPage() {
     return () => leaving.abort();
   }, [uri, turn]);
   if (pack) return <Pack pack={pack} />;
-  return <Page title="icon pack">
+  return <Page>
     {pack === null ? <><Copy>that icon pack is gone.</Copy><Action label="pick another" href="/icon-packs" /></> : <Status loading={!error} error={error} retry={() => setTurn(turn + 1)} />}
   </Page>;
 }

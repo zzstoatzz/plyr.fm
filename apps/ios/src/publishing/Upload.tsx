@@ -45,7 +45,7 @@ export default function Upload() {
   const [session, setSession] = useState({ rpc: auth.rpc, version: 0 });
   if (session.rpc !== auth.rpc) setSession({ rpc: auth.rpc, version: session.version + 1 });
   const scroll = useRef<ScrollViewInstance>(null);
-  return <Page title="upload" scrollRef={scroll}>
+  return <Page scrollRef={scroll}>
     {!auth.ready ? <Copy>loading your account…</Copy> : !auth.did ? <UploadSignIn onlyYou={onlyYou} />
       : <TrackUpload key={`${auth.did}:${session.version}`} auth={auth} onlyYou={onlyYou} scroll={scroll} />}
   </Page>;

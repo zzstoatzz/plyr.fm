@@ -81,7 +81,7 @@ export default function Atlas() {
       setHeader(old => old?.x === x && old.y === y && old.w === w && old.h === h ? old : { x, y, w, h });
     }}>
       <View style={[StyleSheet.absoluteFill, styles.chip, { backgroundColor: theme.background }]} />
-      <Text accessibilityRole="header" aria-level={1} numberOfLines={1} maxFontSizeMultiplier={HEADER_SCALE} style={[styles.title, { color: theme.text, fontSize: (name ? 22 : 28) * theme.scale, textShadowColor: theme.background }]}>{name ? `add to ${name}` : 'atlas'}</Text>
+      {name && <Text accessibilityRole="header" aria-level={2} numberOfLines={1} maxFontSizeMultiplier={HEADER_SCALE} style={[styles.title, { color: theme.text, fontSize: 22 * theme.scale, textShadowColor: theme.background }]}>{`add to ${name}`}</Text>}
       <Text maxFontSizeMultiplier={HEADER_SCALE} style={{ color: theme.muted, fontSize: 13 * theme.scale, textShadowColor: theme.background, textShadowRadius: 8 }}>
         {name ? 'tap a track to hear it or add it.' : result.data ? atlasSummary(result.data) : 'the catalog, mapped by sound'}
       </Text>

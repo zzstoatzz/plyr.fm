@@ -39,6 +39,7 @@ import { useTrackComments } from './track-comments';
 import { useFreshTrack } from './fresh-tracks';
 import { NowPlayingMenu } from './NowPlayingMenu';
 import { SleepTimerChip } from './sleep-timer';
+import { centeredTitle } from './centered-title';
 import { WaysIn, useWaysIn } from './access/WaysIn';
 import { useTrackSelling } from './selling/use-selling';
 import { easeLayout, springTiming } from './motion';
@@ -174,6 +175,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
     return { titleRests: departed(1, 0), titleFlies: departed(0, 1), artRests: swap(1, 0), artFlies: swap(0, 1),
       backdrop: fade(1, 0, 0.85, 1), content: fade(1, 0, 0, 0.5), lift: morph ? fade(0, -0.6 * rest, 0, 1) : 0 };
   }, [still, morph, rest]);
+  const [headerRoom, setHeaderRoom] = useState({ header: 0, x: 0, width: 0, title: 0 });
   const headerTitle = useMemo(() => condense.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [condense]);
   const carried = flights && !playerSheet.disc ? { opacity: motion.titleRests } : undefined;
   // The resting art loads its own large rendition and fades in. The art flight draws the same image above it and stays opaque
@@ -230,10 +232,12 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
         style={[{ transform: [{ translateY: dismiss.translation }] }, styles.panel, styles.full, inset]}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: theme.background, opacity: motion.backdrop }]} />
         <Animated.View style={[styles.full, { opacity: motion.content }]}>
-        <View style={[styles.header, condensed && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.line }]}>
+        <View onLayout={event => { const { width } = event.nativeEvent.layout; setHeaderRoom(now => ({ ...now, header: width })); }}
+          style={[styles.header, condensed && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.line }]}>
           {compact && <View><PlayerControl icon={ChevronDown} label="Close" onPress={close} /></View>}
-          <View testID="now-playing-dismiss-region" style={styles.dismissRegion}>
-          <Animated.View style={{ opacity: headerTitle }}><Text accessibilityRole="header" maxFontSizeMultiplier={HEADER_SCALE}
+          <View testID="now-playing-dismiss-region" style={styles.dismissRegion} onLayout={event => { const { x, width } = event.nativeEvent.layout; setHeaderRoom(now => ({ ...now, x, width })); }}>
+          <Animated.View onLayout={event => { const { width } = event.nativeEvent.layout; setHeaderRoom(now => ({ ...now, title: width })); }}
+            style={[{ opacity: headerTitle }, compact && { alignSelf: 'center', transform: [{ translateX: centeredTitle(headerRoom) }] }]}><Text accessibilityRole="header" maxFontSizeMultiplier={HEADER_SCALE}
             style={[styles.headerTitle, compact && styles.centerTitle,
               { color: theme.muted, fontSize: 14 * theme.scale, fontFamily: theme.fontFamily }]}>{player.live ? `${player.live.station.label} radio · live` : 'now playing'}</Text></Animated.View>
           <Animated.View testID="now-playing-condensed" pointerEvents="none" aria-hidden={!condensed} style={[StyleSheet.absoluteFill, styles.condensed, { opacity: condense }]}>

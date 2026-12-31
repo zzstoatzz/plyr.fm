@@ -14,7 +14,7 @@ export default function UploadLink() {
     if ((navigation.getState()?.index ?? 0) > 0) router.dismiss();
     router.navigate({ pathname: '/(main)/(publish)/upload', params: { visibility } });
   }, [did, navigation, visibility]));
-  return <Page title="upload">
+  return <Page>
     {did || !ready ? <WaveLoading label="opening upload" /> : <UploadSignIn onlyYou={visibility === 'only-you'} />}
   </Page>;
 }

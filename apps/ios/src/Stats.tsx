@@ -40,7 +40,7 @@ export default function Stats() {
   const overview = useResource(loadOverview, 0, true).data;
   const tabs = useTabs({ label: 'time range', value: range, onChange: setRange });
   const span = ranges.find(entry => entry.value === range)!;
-  return <Page title="stats">
+  return <Page>
     <View style={styles.section}>
       {artist ? <View style={row}>
         <Text style={{ flex: 1, color: theme.text, fontSize: 17 * theme.scale, fontWeight: '700' }}>stats for {artist.name}</Text>

@@ -2,19 +2,26 @@ import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
-import type { PlaybackProblemReport, Track } from '@plyr/next-core/api';
+import { ApiError, type PlaybackProblemReport, type Track } from '@plyr/next-core/api';
 import { playbackEvents, playbackTrail, recordPlayback, unnamed, urlHost, withoutAddresses } from '@plyr/next-core/playback-diagnostics';
 import { api } from './api-client';
 import { isPrivateTrack } from '@plyr/next-core/track-access';
 import { listenBlock } from '@plyr/next-core/listen-blocked';
+import { KeptProblems } from './kept-problems';
+import { deviceStore } from './storage';
 import { describeStall, StallWatch } from './stall-watch';
 
 export const STILL_PREPARING = 'this track is still being prepared. try again in a moment.';
 
+const kept = new KeptProblems(deviceStore, (uri, problem) => api.sendPlaybackProblem(uri, uri ? problem : { ...problem, onlyYou: true }),
+  error => error instanceof ApiError && error.status < 500 && error.status !== 429);
+/** Reports that never arrived, sent again: at launch, when the app is left or reopened, and once a song plays again. */
+export const sendKeptProblems = () => { void kept.flush().catch(() => {}); };
+
 /** Sends a failed play, with the device's recent playback events, to the appview's logs. An only-you track's report names neither the track nor its server. */
 export function reportPlaybackProblem(track: Track, stage: PlaybackProblemReport['stage'], error: string, audio: { url?: string | null; media?: string | null } = {}) {
   const onlyYou = isPrivateTrack(track), events = playbackEvents();
-  void api.reportPlaybackProblem(onlyYou ? null : track.record.uri, {
+  void kept.report(onlyYou ? null : track.record.uri, {
     stage,
     error: onlyYou ? withoutAddresses(error) : error,
     host: onlyYou ? null : urlHost(audio.url),
@@ -23,7 +30,7 @@ export function reportPlaybackProblem(track: Track, stage: PlaybackProblemReport
     version: Constants.expoConfig?.version ?? 'unknown',
     build: Updates.updateId ?? 'embedded',
     trail: playbackTrail(onlyYou ? unnamed(events) : events),
-  });
+  }).catch(() => {});
 }
 
 /** A bought track should start as fast as a public one: a slow start reports its trail (each step's elapsedMs). */

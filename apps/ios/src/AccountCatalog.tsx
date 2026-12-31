@@ -11,7 +11,7 @@ import { useOnlyYou } from './collections/only-you';
 import type { ListDetail, Track } from '@plyr/next-core/api';
 import { useAuth } from './auth';
 import {
-  Heading, Status, usePages, type Play,
+  Status, usePages, type Play,
 } from './CatalogPieces';
 import { SignInPrompt } from './controls';
 import { CreateRecovery, EarlierCreates, useCreateRecovery } from './publishing/CreateRecovery';
@@ -23,7 +23,6 @@ export function Library({ likesOnly, onPlay }: { likesOnly: boolean; onPlay: Pla
   if (session.rpc !== rpc) setSession({ rpc, version: session.version + 1 });
   if (!ready) return <Status loading />;
   if (!did) return <>
-    {likesOnly && <Heading main>liked tracks</Heading>}
     <SignInPrompt to="/library">sign in to see your liked tracks and playlists.</SignInPrompt>
   </>;
   return <AccountLibrary key={`${did}:${session.version}`} did={did} likesOnly={likesOnly} onPlay={onPlay} />;
@@ -77,7 +76,7 @@ function AccountLibrary({ did, likesOnly, onPlay }: { did: string; likesOnly: bo
     <Status loading={likes.loading} error={likes.error} retry={likes.more} empty={!likes.data.length ? 'no liked tracks yet.' : undefined} />
     {likesOnly && <LoadMore more={likes.cursor} loading={likes.loading} error={likes.error} load={likes.more} />}
   </>;
-  if (likesOnly) return <><Heading main>liked tracks</Heading>{likedTracks}</>;
+  if (likesOnly) return likedTracks;
   return <>
     <View style={styles.pinned}>
       <PinnedCollection liked title="liked tracks" href="/liked" tracks={allLikes.items} failed={allLikes.failed && !allLikes.items} onPlay={onPlay} />

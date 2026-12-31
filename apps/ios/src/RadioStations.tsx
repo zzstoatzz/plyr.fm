@@ -57,7 +57,7 @@ export default function RadioStations() {
   const tile = (station: RadioStation, tileWidth: number, tileHeight: number) => <StationWindow key={station.slug} station={station}
     across={theme.large ? frame : tileWidth} width={tileWidth} height={tileHeight} tuned={radio.station === station} listening={radio.station === station && radio.listening} onPress={() => listen(station)} />;
   const small = { color: theme.muted, fontFamily: theme.fontFamily, fontSize: 13 * theme.scale, lineHeight: 20 * theme.scale };
-  return <Page title="radio">
+  return <Page>
     <Copy>always on. pick a station and listen along with everyone else.</Copy>
     <View testID="radio-stations" onLayout={event => setFrame(event.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
       {size > 0 && tiled.map(station => tile(station, size, size))}

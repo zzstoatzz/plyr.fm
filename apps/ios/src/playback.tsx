@@ -33,9 +33,10 @@ import { api } from './api-client';
 import { NSID } from './auth-config';
 import { privatePds } from './publishing/private-pds';
 import { playbackFor, useWarmUpcoming } from './playback-lookup';
-import { FailureReports, reportPlaybackProblem, reportSlowGatedStart, STILL_PREPARING, useStallReports } from './playback-problem-report';
+import { FailureReports, reportPlaybackProblem, reportSlowGatedStart, sendKeptProblems, STILL_PREPARING, useStallReports } from './playback-problem-report';
 import { ListenBlocked } from '@plyr/next-core/listen-blocked';
 import { readyPlayback } from '@plyr/next-core/playback-ready';
+import { PickUp } from '@plyr/next-core/pick-up';
 import { streamUrl } from '@plyr/next-core/stream-url';
 import { canShuffle, queueChunks } from '@plyr/next-core/queue-state';
 import { PlaybackScope, type PlaybackSource } from './playback-context';
@@ -43,6 +44,8 @@ import { PlaybackScope, type PlaybackSource } from './playback-context';
 const jamName = (jam: { host: string; key: string }) => jam.host + '~' + jam.key;
 const viewQueue = { label: 'view queue', href: '/queue' } as const;
 
+/** Waits before asking again for audio that didn't come, about 40 s in all: a dropped connection refuses it at once. */
+const LOAD_AGAIN_MS = [1_000, 2_000, 3_000, 5_000, 8_000, 10_000, 10_000];
 const MEDIA_FAILED = ['audio changed while loading', 'audio took too long to load'];
 
 export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTags, volume }: {
@@ -117,14 +120,18 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     pause: () => { if (!privateMode.current) stopAudio(); },
     setQueue: (tracks, at) => { if (privateMode.current) return; setQueue(previous => previous.length === tracks.length && previous.every((track, index) => track === tracks[index]) ? previous : tracks); setIndex(at); },
     clear: () => { if (privateMode.current) return; accounting.stop(); sourceEvents.current?.remove(); sequence.current++; player.pause(); player.replace(null); if (objectUrl.current) releaseGatedAudioUrl(objectUrl.current); objectUrl.current = null; setQueue([]); setIndex(-1); setReady(false); setResolving(false); setStarting(null); setError(null); }
-  }, auth.did);
+  }, auth.did, () => { leaveJam(); toast.info('the jam has ended'); });
+
+  // a song whose audio broke off partway, and where
+  const pickUp = useRef(new PickUp()).current, broken = useRef<{ seconds: number; request: number } | null>(null);
 
   // a jam left or waved off here, not offered again until the app restarts
   const [pastJam, setPastJam] = useState('');
 
   const personal = usePersonalQueue({
     current, ready, duration: () => player.duration, listen: accounting.listen, carry: accounting.carry,
-    position: () => player.currentTime, playing: () => player.playing,
+    // a song waiting for its connection still counts as playing, at the place it broke off
+    position: () => broken.current && pickUp.active ? broken.current.seconds : player.currentTime, playing: () => player.playing || pickUp.active,
     load: (tracks, at) => privateMode.current ? Promise.resolve(false) : load(tracks, at, false), loaded: waitForMedia, prepare,
     seek: seconds => privateMode.current ? Promise.resolve() : seekShown(seconds), play: () => { if (!privateMode.current) startAudio(); }, pause: () => { if (!privateMode.current) stopAudio(); },
     setQueue: (tracks, at) => { if (privateMode.current) return; setQueue(previous => previous.length === tracks.length && previous.every((track, index) => track === tracks[index]) ? previous : tracks); setIndex(at); },
@@ -139,7 +146,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     if (player.isLoaded && player.duration > 0 && player.currentTime >= player.duration - 0.25) { const source = sequence.current, intent = audioIntent.current; void accounting.seekTo(0).then(() => { if (source === sequence.current && intent === audioIntent.current) player.play(); }); return; }
     player.play();
   }
-  function stopAudio() { wantsAudio.current = false; audioIntent.current++; clearTimeout(handoff.current); setStarting(null); player.pause(); setHushed(lastWord.current); }
+  function stopAudio() { wantsAudio.current = false; pickUp.stop(); audioIntent.current++; clearTimeout(handoff.current); setStarting(null); player.pause(); setHushed(lastWord.current); }
   const sought = useRef<{ source: number; seconds: number } | null>(null);
   function seekTo(seconds: number) { sought.current = { source: sequence.current, seconds }; return accounting.seekTo(seconds); }
   /** A seek the account queue asks for: the next status can still read the start of the track, so the target shows until the audio is there. */
@@ -238,7 +245,10 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     } catch { /* a press loads it the usual way and says what's wrong */ }
   }
 
-  async function load(tracks: Track[], at: number, start = true, retry = false): Promise<boolean | 'gone'> {
+  /** `quiet` leaves a failure that may pass unsaid, and answers 'failed'. */
+  async function load(tracks: Track[], at: number, start?: boolean, retry?: boolean): Promise<boolean | 'gone'>;
+  async function load(tracks: Track[], at: number, start: boolean, retry: boolean, quiet: boolean): Promise<boolean | 'gone' | 'failed'>;
+  async function load(tracks: Track[], at: number, start = true, retry = false, quiet = false): Promise<boolean | 'gone' | 'failed'> {
     const track = tracks[at];
     if (!track) return false;
     const privateTrack = isPrivateTrack(track);
@@ -314,7 +324,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         if (event.error) {
           recordPlayback("player error", { request, error: String(event.error), elapsedMs: Date.now() - startedAt });
           again = !settled && (preloaded || early || availability === 'gated' && refusedWhileDownloading(url));
-          if (!reported && !(again && (preloaded || early))) {
+          if (!reported && !quiet && !(again && (preloaded || early))) {
             reported = true;
             const message = String(event.error), asked = availability === 'gated' ? recordGatedAnswer(url) : Promise.resolve();
             void asked.then(() => reportPlaybackProblem(track, 'player', message, audio));
@@ -329,6 +339,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
           setReady(false);
           if (!attached && !privateTrack) return; // the failed wait below asks where the track went before it says anything
           if (privateTrack || jam.active() || !wantsAudio.current) { setError(event.error); return; }
+          if (settled || quiet) { void goOnWith(tracks, at, request, event.error); return; }
           void personal.brokeOff(player.currentTime).then(followed => { if (!followed && request === sequence.current) setError(event.error); });
         } else if (!settled && rolling && !event.playing && !event.isBuffering) { // paused outside the app before it was heard
           rolling = false; setStarting((pending) => pending === request ? null : pending);
@@ -375,9 +386,10 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       }
       return true;
     } catch (cause) {
-      if ((preloaded || again) && request === sequence.current) return load(tracks, at, start, true); // a fresh download, or the whole file first
+      if ((preloaded || again) && request === sequence.current) return load(tracks, at, start, true, quiet); // a fresh download, or the whole file first
       if (!privateTrack) console.warn("[playback] load failed", { request, track: track.id, error: cause instanceof Error ? cause.name : "unknown", elapsedMs: Date.now() - startedAt });
       recordPlayback("load failed", { request, error: cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), elapsedMs: Date.now() - startedAt });
+      if (quiet && request === sequence.current && !(cause instanceof PlainError || cause instanceof ListenBlocked || notThere(cause))) { setStarting(null); return 'failed'; }
       if (request === sequence.current) {
         // a player error was already reported from the status listener; a track still copying is not a fault, and a damaged file is already known
         if (!(cause instanceof Error && (cause.message === MEDIA_FAILED[0] || cause.message === STILL_PREPARING || cause instanceof ListenBlocked))) reportPlaybackProblem(track, 'load', cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause), audio);
@@ -388,12 +400,68 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
         const gone = !privateTrack && (notThere(cause) || cause instanceof Error && MEDIA_FAILED.includes(cause.message) && await api.track(track.id, { fresh: true }).then(() => false, notThere));
         if (request !== sequence.current) return false;
         if (gone) return 'gone';
+        // whoever asked for the song still decides whether it plays, and from where
+        if (!privateTrack && !jam.active() && cause instanceof Error && MEDIA_FAILED.includes(cause.message)) {
+          for (const delay of LOAD_AGAIN_MS) {
+            if (Date.now() - startedAt > 45_000) break; // each try can take 15 s itself
+            const mine = sequence.current;
+            setResolving(true); watchdog.moving();
+            await new Promise(resolve => setTimeout(resolve, delay));
+            if (mine !== sequence.current) return false;
+            if (jam.active()) { setResolving(false); return false; }
+            watchdog.moving();
+            const loaded = await load(tracks, at, start && wantsAudio.current, true, true);
+            if (loaded === true) sendKeptProblems();
+            if (loaded !== 'failed') return loaded;
+          }
+        }
         setError(sayFailure(cause, 'could not play audio'));
       }
       return false;
     } finally {
       if (request === sequence.current) { setResolving(false); setPreparing(false); }
     }
+  }
+
+  /** The connection dropped partway through a song: once the audio can be had again, it goes on from where it broke off. */
+  async function goOnWith(tracks: Track[], at: number, failed: number, message: string) {
+    const track = tracks[at], place = { seconds: player.currentTime || (broken.current?.request === failed ? broken.current.seconds : 0), request: failed };
+    let request = failed;
+    const here = () => request === sequence.current && !jam.active() && !privateMode.current;
+    const show = () => { if (!here()) return; watchdog.moving(); setReady(false); setResolving(true); setPendingSeek({ source: request, seconds: place.seconds }); };
+    // dragged since it broke
+    const placed = () => { const moved = sought.current; if (moved && moved.source === request) place.seconds = moved.seconds; };
+    broken.current = place; sought.current = null;
+    recordPlayback('broke off', { request, position: place.seconds });
+    const heard = accounting.listen();
+    // asked beside the tries: with the connection gone the answer can take half a minute
+    void personal.brokeOff(place.seconds).then(followed => { if (followed && broken.current === place) pickUp.stop(); });
+    const waits = setInterval(() => { if (broken.current === place && here()) watchdog.moving(); }, 5_000); // the longest wait outlasts the watchdog
+    await pickUp.start(track.id, place.seconds, {
+      wanted: () => here() && wantsAudio.current,
+      waiting: () => { placed(); show(); },
+      load: async () => {
+        const loading = load(tracks, at, false, true, true);
+        request = place.request = sequence.current; // `load` takes its number before it waits for anything
+        show();
+        const loaded = await loading;
+        if (request !== sequence.current) return 'superseded';
+        if (loaded === 'gone') setError('this track is unavailable');
+        return loaded === true ? 'ready' : loaded === 'failed' ? 'failed' : 'said';
+      },
+      resume: async () => {
+        placed();
+        await seekTo(place.seconds);
+        if (heard) accounting.carry(heard); // still the same listen
+        if (here() && wantsAudio.current) { recordPlayback('picked up', { request, position: place.seconds }); startAudio(); sendKeptProblems(); }
+      },
+      giveUp: () => { if (here()) { setResolving(false); setPendingSeek(null); setError(message); } },
+      dropped: () => {
+        if (!here()) return;
+        placed(); setResolving(false); setStarting(null);
+        if (player.isLoaded) void seekShown(place.seconds).catch(() => {}); // paused as it came back: play goes on from there
+      },
+    }).finally(() => clearInterval(waits));
   }
 
   /** Loads again a source that failed after its caller moved on, and leaves it as the listener has it by then. */
@@ -450,7 +518,15 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       setStarting(null);
       if (!privateMode.current) console.warn('[playback] startup timeout', { request: starting, track: current?.id, loaded: player.isLoaded, position: player.currentTime });
       setReady(false);
-      fail('startup', 'playback took too long to start');
+      const message = 'playback took too long to start';
+      // pressed play on a song whose sound ran out partway: the player waits for the connection longer than this does
+      const partway = player.currentTime > 0 || broken.current?.request === starting;
+      if (partway && !privateMode.current && !jam.active() && wantsAudio.current && current) {
+        failures.report(current, 'startup', message, starting);
+        void goOnWith(queue, index, starting, message);
+        return;
+      }
+      fail('startup', message);
     }, 15_000);
     return () => clearTimeout(timeout);
   }, [current?.id, player, starting]);
@@ -549,6 +625,12 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     await personal.next(explicit);
   }
 
+  function leaveJam(restore = true) {
+    if (jam.jam) setPastJam(jamName(jam.jam));
+    jam.leave(false);
+    if (restore) personal.restore();
+  }
+
   const pauseAtEnd = useRef<string | null>(null);
   useEffect(() => {
     if (ready && status.didJustFinish && pauseAtEnd.current === current?.id && !jam.active()) { pauseAtEnd.current = null; setPlaying(false); seek(0); return; }
@@ -569,7 +651,9 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     if (!privateMode.current && personal.command({ action: playing ? 'play' : 'pause' })) return;
     if (loading || !current) return;
     if (!privateMode.current && playing && !ready && personal.resume()) return;
-    if (playing && (!ready || status.error || error)) void load(queue, index);
+    // paused or given up on while its connection was gone: from the place it broke off
+    if (playing && !ready && broken.current?.request === sequence.current) { wantsAudio.current = true; void reload(queue, index, sequence.current, broken.current.seconds); }
+    else if (playing && (!ready || status.error || error)) void load(queue, index);
     else if (playing && !player.playing) startAudio();
   }
 
@@ -685,7 +769,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       setQueue(next.queue); setIndex(next.index);
     },
     joinJam: input => { if (privateMode.current) { setError('play a public track before joining a jam.'); return; } setPastJam(''); personal.suspend(); jam.join(input); },
-    leaveJam: (restore = true) => { if (jam.jam) setPastJam(jamName(jam.jam)); jam.leave(false); if (restore) personal.restore(); },
+    leaveJam,
     jamCommand: intent => intent.action === 'play' || intent.action === 'pause' ? jam.setPlaying(intent.action === 'play', jam.jam?.state) : jam.command(intent),
     play, queue: accountVisible ? queue : [], current: accountVisible ? current : undefined, index: accountVisible ? index : -1, loading: shownLoading, preparing, error, status: presentationStatus, chunks: ownQueue ? undefined : chunks, canShuffle: canShuffle(ownQueue ? { entries: queue, index } : personal.state), outputElsewhere: !privatePlayback && !jam.jam && personal.outputElsewhere, ...elsewhereFields, deviceQueue: !privatePlayback && personal.deviceOnly, queueError: privatePlayback || jam.jam ? undefined : personal.queueError, keepPlaying: !privatePlayback && personal.keepPlaying, setKeepPlaying: value => { if (!privateMode.current) personal.setKeepPlaying(value); }, repeat: jam.jam ? 'off' : repeat, setRepeat: value => { if (privateMode.current) setRepeat(value); else if (!jam.active()) personal.setRepeat(value); }, toggle, setPlaying, next: () => { pressed('next'); return next(); },
     isPlaying: () => player.playing, pauseAtEnd: trackId => { pauseAtEnd.current = trackId; },

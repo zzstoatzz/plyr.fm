@@ -4,7 +4,7 @@ import type { ListSummary } from '@plyr/next-core/api';
 import { findPlaylists, withTracks } from '@plyr/next-core/collections/everyones-playlists';
 import { api } from './api-client';
 import { useAppearance } from './appearance';
-import { Heading, Status, usePages } from './CatalogPieces';
+import { Status, usePages } from './CatalogPieces';
 import { Copy, inputFontSize } from './controls';
 import { MagnifyingGlass, X } from './icons';
 import { PlaylistGrid } from './LibraryPieces';
@@ -22,7 +22,6 @@ export function PlaylistsBrowse() {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const shown = withTracks(lists.data);
   return <>
-    <Heading main>playlists</Heading>
     <Copy>made by people on plyr.fm, newest first</Copy>
     <View style={[styles.field, { backgroundColor: theme.surface, borderColor: theme.line }]}>
       <MagnifyingGlass size={18} color={theme.muted} />

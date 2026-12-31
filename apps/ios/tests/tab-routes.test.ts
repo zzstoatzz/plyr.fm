@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { redirectSystemPath } from '../app/+native-intent.ts';
+import { TAB_ROOTS } from '../src/screen-header.ts';
 import { APP_LINKS } from '../../web/edge/app-links.js';
 import type { RequireContext } from 'expo-router/build/types';
 import type { getRoutes as buildRouteTree } from 'expo-router/build/getRoutes';
@@ -61,11 +62,9 @@ test('the tab layout names every tab, because the router draws no others', () =>
 });
 
 test('every tab has a header that knows its first page', () => {
-  const header = readFileSync(new URL('../src/TabHeader.tsx', import.meta.url), 'utf8');
-  const roots = JSON.parse(header.match(/const ROOTS: .*? = (\{.*\});/)![1].replaceAll("'", '"')) as Record<string, string>;
   const tabs = tree.children.find(route => route.route === '(main)')!.children.map(route => route.route);
-  assert.deepEqual(Object.keys(roots).sort(), [...new Set(tabs)].sort());
-  for (const [tab, root] of Object.entries(roots)) assert.equal(focusedRoutes(`/(main)/${tab}${root}`)[1], tab);
+  assert.deepEqual(Object.keys(TAB_ROOTS).sort(), [...new Set(tabs)].sort());
+  for (const [tab, root] of Object.entries(TAB_ROOTS)) assert.equal(focusedRoutes(`/(main)/${tab}${root}`)[1], tab);
 });
 
 test('the tab list never changes, because a change rebuilds every tab and loses the room kept for our bar', () => {
