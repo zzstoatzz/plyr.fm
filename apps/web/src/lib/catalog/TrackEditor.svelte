@@ -25,7 +25,7 @@
   import LeaveGuard from '$lib/ui/LeaveGuard.svelte';
   import Loading from '$lib/ui/Loading.svelte';
   import { backInstead, leaveEditor } from '$lib/ui/opened-from';
-  import { fileSize } from '$lib/media/format';
+  import { fileSize } from '@plyr/next-core/file-size';
   import { clock } from '$lib/tracks';
   import Icon from '$lib/ui/Icon.svelte';
   import { displayUrl } from '@plyr/next-core/artwork';
