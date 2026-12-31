@@ -14,7 +14,7 @@
 	import { artistName, clock, trackHref } from './tracks';
 	import { trackArtwork } from '@plyr/next-core/artwork';
 	import { explicitEnd, queueChunks, type QueueChunk } from '@plyr/next-core/queue-state';
-	import { arrange, autoscrollVelocity, dragTarget, type Label, type Row } from '@plyr/next-core/behaviors/reorder';
+	import { dragRows } from './drag-rows.svelte';
 	import Artwork from './ui/Artwork.svelte';
 	import Icon from './ui/Icon.svelte';
 	import PlayingWave from './ui/PlayingWave.svelte';
@@ -66,126 +66,20 @@
 		return !!tail && index > start && (index === end || index === end + 1);
 	}
 
-	interface Drag { index: number; pointer: number; queue: typeof player.queue; y: number; scroll: number; offset: number; to: number; rows: Row[]; heads: Label[]; shifts: number[]; labels: number[]; nodes: HTMLElement[]; from: number; scroller: HTMLElement; frame?: number; clientY: number }
-	interface Press { index: number; pointer: number; x: number; y: number; touch: boolean; node: HTMLElement; timer?: ReturnType<typeof setTimeout> }
-	let drag = $state.raw<Drag>();
-	let press: Press | undefined;
-	let suppressClickUntil = 0;
+	const drag = dragRows({
+		rows: () => [...document.querySelectorAll<HTMLElement>('li.upcoming')],
+		indexOf: row => Number(row.dataset.queueIndex),
+		// picks stay picks; a row from the list at the end that passes its heading joins them
+		heads: () => [...document.querySelectorAll<HTMLElement>('.upcoming-list [data-at]')].map(node => ({ node, at: Number(node.dataset.at), wall: 'tail' in node.dataset })),
+		name: node => node.dataset.queueKey ?? node.id,
+		source: () => player.queue,
+		canMove: index => index >= start,
+		move: (from, to) => { player.move(from, to); reorderHint.dismiss(); },
+		lifted: () => { swipe = undefined; }
+	});
+	const { glide } = drag;
 	let swipe: { index: number; pointer: number; queue: typeof player.queue; x: number; y: number; node: HTMLElement; offset?: number } | undefined;
 	const leaving = new Set<HTMLElement>();
-
-	function scrollerOf(node: HTMLElement) {
-		return node.closest<HTMLElement>('aside') ?? document.scrollingElement as HTMLElement;
-	}
-
-	function pressStart(event: PointerEvent, index: number, handle = false) {
-		if (event.button !== 0 || !event.isPrimary || index < start || drag || press) return;
-		const target = event.target as Element;
-		// A held touch may start on the cover or title too; a mouse drag starting there would fight the link and button.
-		if (!handle && event.pointerType !== 'touch' && target.closest('button, a')) return;
-		const node = event.currentTarget as HTMLElement;
-		press = { index, pointer: event.pointerId, x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch', node: node.closest('li') ?? node };
-		if (handle) begin(event);
-		else if (press.touch) press.timer = setTimeout(() => { if (press) { navigator.vibrate?.(10); begin(event); } }, 320);
-	}
-
-	function begin(event: PointerEvent) {
-		const current = press;
-		if (!current) return;
-		clearTimeout(current.timer);
-		// a row still gliding from the last drop is measured where it ends up
-		for (const node of movable()) for (const animation of node.getAnimations()) animation.finish();
-		const nodes = [...document.querySelectorAll<HTMLElement>('li.upcoming')];
-		const from = nodes.findIndex(node => node === current.node);
-		if (from < 0) return;
-		const scroller = scrollerOf(current.node);
-		const rects = nodes.map(node => node.getBoundingClientRect());
-		const gap = rects.length > 1 ? Math.max(0, rects[1].top - rects[0].bottom) : 0;
-		try { current.node.setPointerCapture(current.pointer); } catch { /* the pointer already ended */ }
-		swipe = undefined;
-		// each heading goes along with the rows under it. picks stay picks; a row from the list at the end that passes its heading joins them
-		const heads = [...document.querySelectorAll<HTMLElement>('.upcoming-list [data-at]')].map((node): Label => {
-			const at = nodes.findIndex(row => Number(row.dataset.queueIndex) >= Number(node.dataset.at));
-			return { at, top: node.getBoundingClientRect().top, wall: 'tail' in node.dataset };
-		});
-		drag = { index: current.index, from, to: from, pointer: current.pointer, queue: player.queue, y: current.y, clientY: event.clientY, scroll: scroller.scrollTop, offset: 0,
-			rows: rects.map(rect => ({ top: rect.top, height: rect.height + gap })), heads, shifts: nodes.map(() => 0), labels: heads.map(() => 0), nodes, scroller };
-		press = undefined;
-		drag.frame = requestAnimationFrame(autoscroll);
-		track(event.clientY);
-	}
-
-	function pressMove(event: PointerEvent) {
-		if (drag?.pointer === event.pointerId) { event.preventDefault(); track(event.clientY); return; }
-		if (press?.pointer !== event.pointerId) return;
-		if (!press.touch && !(event.buttons & 1)) { press = undefined; return; }
-		const dx = event.clientX - press.x, dy = event.clientY - press.y;
-		if (press.touch) { if (Math.hypot(dx, dy) > 8) { clearTimeout(press.timer); press = undefined; } return; }
-		if (Math.abs(dy) > 6 && Math.abs(dy) > Math.abs(dx)) begin(event);
-	}
-
-	function track(clientY: number) {
-		const current = drag;
-		if (!current) return;
-		if (current.queue !== player.queue) { endDrag(false); return; }
-		const raw = clientY - current.y + current.scroller.scrollTop - current.scroll;
-		const { offset, to } = dragTarget(current.rows, current.from, raw, current.heads);
-		if (to === current.to) { drag = { ...current, offset, clientY }; return; }
-		navigator.vibrate?.(5);
-		drag = { ...current, offset, to, clientY, ...arrange(current.rows, current.from, to, current.heads) };
-	}
-
-	function autoscroll() {
-		const current = drag;
-		if (!current) return;
-		const bounds = current.scroller === document.scrollingElement ? { top: 0, bottom: innerHeight } : current.scroller.getBoundingClientRect();
-		const velocity = autoscrollVelocity(current.clientY, bounds.top, bounds.bottom);
-		if (velocity) { current.scroller.scrollTop += velocity; track(current.clientY); }
-		if (drag) drag.frame = requestAnimationFrame(autoscroll);
-	}
-
-	function pressEnd(event: PointerEvent, apply: boolean) {
-		if (press?.pointer === event.pointerId) { clearTimeout(press.timer); press = undefined; }
-		if (drag?.pointer === event.pointerId) endDrag(apply);
-	}
-
-	function endDrag(apply: boolean) {
-		const current = drag;
-		drag = undefined;
-		if (!current) return;
-		if (current.frame !== undefined) cancelAnimationFrame(current.frame);
-		suppressClickUntil = performance.now() + 350;
-		const lifted = current.nodes[current.from];
-		const { boxShadow, borderColor, backgroundColor } = getComputedStyle(lifted);
-		const key = name(lifted);
-		// rows and labels glide from where the drag drew them to where the list put them, the lifted row easing back down
-		glide(() => {
-			if (!apply || current.to === current.from || player.queue !== current.queue) return;
-			const target = Number(current.nodes[current.to]?.dataset.queueIndex);
-			if (Number.isInteger(target)) { player.move(current.index, target); reorderHint.dismiss(); }
-		}, (node, dy) => {
-			if (name(node) !== key) return false;
-			node.animate([{ transform: `translateY(${dy}px) scale(1.02)`, boxShadow, borderColor, backgroundColor, zIndex: 2 },
-				{ transform: 'none', boxShadow: '0 0 0 transparent', borderColor: 'transparent', backgroundColor: 'transparent', zIndex: 2 }], springAnimation('snap'));
-			return true;
-		});
-	}
-
-	/** Makes a change to the list, then lets everything that stays glide from where it was. A heading that wasn't there fades in. */
-	function glide(change: () => void, own?: (node: HTMLElement, dy: number) => boolean) {
-		const before = new Map([...movable()].map(node => [name(node), node.getBoundingClientRect().top]));
-		change();
-		void tick().then(() => {
-			if (reducedMotion()) return;
-			const seen = (top: number) => top > -80 && top < innerHeight + 80;
-			const moves = [...movable()].map(node => ({ node, was: before.get(name(node)), top: node.getBoundingClientRect().top }));
-			for (const { node, was, top } of moves) {
-				if (own?.(node, was === undefined ? 0 : was - top)) continue;
-				if (was === undefined) { if (node.matches('.queue-head')) node.animate([{ opacity: 0 }, { opacity: 1 }], springAnimation('snap')); }
-				else if (Math.abs(was - top) > 0.5 && (seen(was) || seen(top))) node.animate([{ transform: `translateY(${was - top}px)` }, { transform: 'none' }], springAnimation('snap'));
-			}
-		});
-	}
 
 	const keepPlayingSays = (on: boolean) => on ? 'keeps playing when your queue ends' : 'stops when your queue ends';
 	function toggleKeepPlaying() {
@@ -205,31 +99,8 @@
 		(left[Math.min(place, left.length - 1)] ?? document.querySelector<HTMLElement>('.keep'))?.focus();
 	}
 
-	const movable = () => document.querySelectorAll<HTMLElement>('li.upcoming, .upcoming-list .queue-head');
-	const name = (node: HTMLElement) => node.dataset.queueKey ?? node.id;
-
-	function shift(index: number) {
-		const current = drag;
-		if (!current) return '';
-		const at = current.nodes.findIndex(node => Number(node.dataset.queueIndex) === index);
-		if (at < 0) return '';
-		const y = at === current.from ? current.offset : current.shifts[at];
-		return y ? `transform: translateY(${y}px)${at === current.from ? ' scale(1.02)' : ''}` : at === current.from ? 'transform: scale(1.02)' : '';
-	}
-
-	function headShift(at?: number) {
-		const y = drag?.labels[chunks.findIndex(chunk => chunk.at === at)];
-		return y ? `transform: translateY(${y}px)` : '';
-	}
-
-	function holdScroll(node: HTMLElement) {
-		const stop = (event: TouchEvent) => { if (drag) event.preventDefault(); };
-		node.addEventListener('touchmove', stop, { passive: false });
-		return { destroy: () => node.removeEventListener('touchmove', stop) };
-	}
-
 	function swipeStart(event: PointerEvent, index: number) {
-		if (event.pointerType !== 'touch' || drag || (event.target as Element)?.closest('button, .drag-handle')) return;
+		if (event.pointerType !== 'touch' || drag.active || (event.target as Element)?.closest('button, .drag-handle')) return;
 		const node = event.currentTarget as HTMLElement;
 		if (leaving.has(node)) return;
 		swipe = { index, pointer: event.pointerId, queue: player.queue, x: event.clientX, y: event.clientY, node };
@@ -238,12 +109,12 @@
 	// The row follows the finger left with a red remove strip behind it, like iOS.
 	function swipeMove(event: PointerEvent) {
 		const current = swipe;
-		if (current?.pointer !== event.pointerId || drag) return;
+		if (current?.pointer !== event.pointerId || drag.active) return;
 		const dx = event.clientX - current.x, dy = event.clientY - current.y;
 		if (current.offset === undefined) {
 			if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { swipe = undefined; return; }
 			if (dx > -10 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
-			if (press) { clearTimeout(press.timer); press = undefined; }
+			drag.cancelPress();
 			try { current.node.setPointerCapture(current.pointer); } catch { /* the pointer already ended */ }
 			for (const animation of current.node.getAnimations()) animation.finish();
 			current.node.classList.add('swiping');
@@ -272,11 +143,11 @@
 
 	function swipeEnd(event: PointerEvent, index: number) {
 		const before = swipe;
-		if (before?.pointer !== event.pointerId || drag) { swipe = undefined; return; }
+		if (before?.pointer !== event.pointerId || drag.active) { swipe = undefined; return; }
 		swipe = undefined;
 		const offset = before.offset ?? 0;
 		if (before.index !== index || index < start || before.queue !== player.queue || offset > -64) { settle(before.node, offset); return; }
-		suppressClickUntil = performance.now() + 350;
+		drag.suppressClicks();
 		void dismiss(index, before.node, offset);
 		reorderHint.dismiss();
 	}
@@ -328,13 +199,6 @@
 		node.classList.remove('leaving');
 		unswipe(node);
 		leaving.delete(node);
-	}
-
-	function suppressSwipeClick(event: MouseEvent) {
-		if (performance.now() >= suppressClickUntil || event.detail === 0) return;
-		event.preventDefault();
-		event.stopImmediatePropagation();
-		suppressClickUntil = 0;
 	}
 
 	function moveUp(index: number, opener: HTMLButtonElement) {
@@ -418,7 +282,7 @@
 		{#each chunks as chunk, at (ids[at])}
 			{@const id = ids[at]}
 			<section aria-labelledby={id}>
-				<div class="queue-head" id="{id}-head" data-at={chunk.at} data-tail={chunk.tail} class:dragging={!!drag} style={headShift(chunk.at)}>
+				<div class="queue-head" id="{id}-head" data-at={chunk.at} data-tail={chunk.tail} class:dragging={drag.active} style={drag.headShift(chunk.at)}>
 					<h2 {id} class="truncate">{called(chunk)}</h2>
 					<!-- keep playing fills itself up again, so it has no count and no clear: its button up top turns it off -->
 					{#if chunk.tail !== 'generated'}
@@ -448,7 +312,7 @@
 
 {#snippet rows(chunk: QueueChunk)}
 	{@const shown = shownEnd(chunk)}
-	<ol role="list" use:holdScroll>
+	<ol role="list" use:drag.holdScroll>
 		{#each player.queue.slice(chunk.at, shown) as track, offset (key(chunk.at + offset))}
 			{@render upcoming(track, chunk.at + offset)}
 		{/each}
@@ -459,10 +323,10 @@
 {/snippet}
 
 {#snippet upcoming(track: NonNullable<typeof player.current>, index: number)}
-	<li class="row upcoming" class:lifted={drag?.index === index} class:dragging={!!drag} style={shift(index)} data-queue-key={key(index)} data-queue-index={index}
-		onclickcapture={suppressSwipeClick} oncontextmenu={event => { if (press?.touch || drag) event.preventDefault(); }}
-		onpointerdown={event => { swipeStart(event, index); pressStart(event, index); }} onpointermove={event => { pressMove(event); swipeMove(event); }}
-		onpointerup={event => { pressEnd(event, true); swipeEnd(event, index); }} onpointercancel={event => { swipeCancel(event); pressEnd(event, false); }}>
+	<li class="row upcoming" class:lifted={drag.index === index} class:dragging={drag.active} style={drag.shift(index)} data-queue-key={key(index)} data-queue-index={index}
+		onclickcapture={drag.clickCapture} oncontextmenu={drag.contextMenu}
+		onpointerdown={event => { swipeStart(event, index); drag.pressStart(event, index); }} onpointermove={event => { drag.pressMove(event); swipeMove(event); }}
+		onpointerup={event => { drag.pressEnd(event, true); swipeEnd(event, index); }} onpointercancel={event => { swipeCancel(event); drag.pressEnd(event, false); }}>
 		{@render row(track, index)}
 	</li>
 {/snippet}
@@ -480,7 +344,7 @@
 		{#if adders[index]}<span class="by subtle" role="img" aria-label="{whose(adders[index]!)} added this" title="{whose(adders[index]!)} added this"><span class="truncate">{whose(adders[index]!)}</span><FaceStack people={[adders[index]!]} size={1.4} /></span>
 		{:else}<span class="subtle time">{clock(track.metadata.duration_seconds)}</span>{/if}
 		<div class="actions">
-			<span class="drag-handle" aria-hidden="true" onpointerdown={event => { event.stopPropagation(); pressStart(event, index, true); }}>⠿</span>
+			<span class="drag-handle" aria-hidden="true" onpointerdown={event => { event.stopPropagation(); drag.pressStart(event, index, true); }}>⠿</span>
 			<button class="icon-button move" type="button" aria-label={promote ? `Move ${track.metadata.title} into your songs` : `Move ${track.metadata.title} up`} title={promote ? 'move into your songs' : 'move up'} disabled={index === start} onclick={event => moveUp(index, event.currentTarget)}><Icon name="down" size={16} /></button>
 			<button class="icon-button" type="button" aria-label={`Remove ${track.metadata.title}`} onclick={event => dismiss(index, event.currentTarget.closest('li'))}><Icon name="remove" size={16} /></button>
 		</div>
@@ -551,7 +415,8 @@
 	.upcoming.dragging, .queue-head.dragging { transition: transform var(--spring-snap-ms) var(--spring-snap); }
 	.upcoming.dragging { cursor: grabbing; }
 	.upcoming.lifted { position: relative; z-index: 2; transition: none; border-color: var(--accent); box-shadow: 0 0.6rem 1.4rem rgb(0 0 0 / 0.25); }
-	.drag-handle { display: grid; place-items: center; min-width: 2.25rem; height: 2.75rem; touch-action: none; cursor: grab; color: var(--muted); user-select: none; }
+	/* the six dots fill only the top of their line, so they're let down to the middle */
+	.drag-handle { display: grid; padding-top: 0.2rem; place-items: center; min-width: 2.25rem; height: 2.75rem; touch-action: none; cursor: grab; color: var(--muted); user-select: none; }
 	.drag-handle:active { cursor: grabbing; }
 	.cover { border: 0; padding: 0; width: 2.75rem; flex: none; border-radius: 0.35rem; background: none; position: relative; }
 	.play { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 0.48); color: white; border-radius: inherit; }

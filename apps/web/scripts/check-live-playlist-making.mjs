@@ -91,13 +91,37 @@ async function make(hidden) {
   await held(3);
   await shot(kind + '-3-own-page');
 
+  stage = `dragging a track in the ${kind} playlist`;
+  const rows = main.locator('.members li');
+  // by address: one title can be there twice
+  const order = () => rows.locator('a.title').evaluateAll(links => links.map(link => link.getAttribute('href')));
+  const was = await order(), wanted = [was[2], was[0], was[1]];
+  assert.equal(was.length, 3);
+  await main.getByRole('button', { name: 'edit playlist' }).click();
+  await rows.locator('.drag-handle').last().waitFor();
+  await rows.last().scrollIntoViewIfNeeded();
+  const from = await rows.last().locator('.drag-handle').boundingBox(), to = await rows.first().boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, to.y + to.height * 0.2, { steps: 10 });
+  await shot(kind + '-4-dragging');
+  await page.mouse.up();
+  await main.getByRole('button', { name: 'save', exact: true }).click();
+  await saved();
+  assert.deepEqual(await order(), wanted);
+  stage = `reloading the reordered ${kind} playlist`;
+  await page.reload();
+  await held(3);
+  await rows.nth(2).waitFor();
+  assert.deepEqual(await order(), wanted, 'the new order is kept');
+
   stage = `deleting the ${kind} playlist`;
   await main.getByRole('button', { name: 'edit playlist' }).click();
   await main.getByRole('button', { name: 'delete playlist' }).click();
-  await main.getByRole('button', { name: hidden ? 'delete it for good' : /^delete/ }).last().click();
+  await main.getByRole('button', { name: 'delete it' }).click();
   await page.waitForURL(app + '/library');
   assert.deepEqual(await left(), []);
-  console.log(`${kind} playlist: made, filled, reloaded and deleted`);
+  console.log(`${kind} playlist: made, filled, reordered, reloaded and deleted`);
 }
 
 const errors = [];

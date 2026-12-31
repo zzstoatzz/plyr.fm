@@ -71,7 +71,7 @@ async function check(browser, accounts, width, scheme) {
   let loseCreate = true, loseDelete = false, creates = 0, playlistUri, albumUri, playlistReads = 0;
   let createBody;
   const { page, context } = await fixturePage(browser, accounts, {
-    dist: path.resolve(__dirname, '../build'), context: { viewport: { width, height: 900 }, colorScheme: scheme },
+    dist: path.resolve(__dirname, '../build'), context: { viewport: { width, height: 900 }, hasTouch: width === 390, isMobile: width === 390, colorScheme: scheme },
     discardPdsResponse(endpoint) {
       if (loseDelete && endpoint === '/xrpc/com.atproto.repo.deleteRecord') {
         loseDelete = false;
@@ -83,6 +83,7 @@ async function check(browser, accounts, width, scheme) {
     }
   });
   const errors = [];
+  page.setDefaultTimeout(15_000);
   page.on('pageerror', error => errors.push(error.message));
   await context.route('https://typeahead.waow.tech/**', route => route.fulfill({ json: { actors: [] } }));
   await context.route('https://public.api.bsky.app/xrpc/app.bsky.graph.getFollows?*', route => route.fulfill({ json: { follows: [] }, headers: { 'access-control-allow-origin': '*' } }));
@@ -147,12 +148,18 @@ async function check(browser, accounts, width, scheme) {
     return route.fulfill({ json: listPage([]) });
   });
 
-  let staleTrack = false;
+  // covers come through plyr.fm's copy, which reads them from the account
+  let coversGone = false;
+  await context.route(/\/images\/baf[a-z0-9]+\?did=/, async route => {
+    const url = new URL(route.request().url());
+    const blob = coversGone ? undefined : await fetch(pds + 'com.atproto.sync.getBlob?' + new URLSearchParams({ did, cid: url.pathname.split('/').at(-1) }));
+    return blob?.ok ? route.fulfill({ body: Buffer.from(await blob.arrayBuffer()), contentType: blob.headers.get('content-type') }) : route.fulfill({ status: 404 });
+  });
+  let goneTrack = false;
   await context.route('https://pds.fixture.test/xrpc/com.atproto.repo.getRecord?*', route => {
     const url = new URL(route.request().url());
-    if (!staleTrack || url.searchParams.get('collection') !== trackCollection) return route.fallback();
-    const uri = 'at://' + did + '/' + trackCollection + '/' + url.searchParams.get('rkey');
-    return route.fulfill({ json: { uri, cid: staleCid, value: { $type: trackCollection, title: 'Changed' } } });
+    if (!goneTrack || url.searchParams.get('collection') !== trackCollection) return route.fallback();
+    return route.fulfill({ status: 400, json: { error: 'RecordNotFound', message: 'gone' } });
   });
 
   let failCover = false;
@@ -181,7 +188,7 @@ async function check(browser, accounts, width, scheme) {
     assert.ok(ref, 'the signed album has a cover blob');
     await cover.waitFor();
     await page.waitForFunction(({ cid, width }) => [...document.querySelectorAll('main header .cover img')].some(img =>
-      img.complete && img.naturalWidth === width && new URL(img.currentSrc).searchParams.get('cid') === cid), { cid: ref, width });
+      img.complete && img.naturalWidth === width && img.currentSrc.includes('/images/' + cid)), { cid: ref, width });
     return ref;
   }
   const until = async (check) => {
@@ -191,9 +198,39 @@ async function check(browser, accounts, width, scheme) {
     }
   };
   const button = name => main.getByRole('button', { name, exact: true });
+  // tracks are edited on the rows the page already has, with the queue's drag
+  const row = title => main.locator('.members li').filter({ hasText: title });
+  const order = () => main.locator('.members li .title').allInnerTexts();
+  const settled = () => page.waitForFunction(() => !document.getAnimations().some(animation => animation.playState === 'running' && animation.effect?.target?.closest?.('.members')));
+  async function dragOnto(title, over, { handle = false } = {}) {
+    await settled();
+    await row(title).scrollIntoViewIfNeeded();
+    const from = await (handle ? row(title).locator('.drag-handle') : row(title)).boundingBox(), to = await row(over).boundingBox();
+    const x = handle ? from.x + from.width / 2 : from.x + 20, y = from.y + from.height / 2, end = to.y + to.height * (to.y > from.y ? 0.8 : 0.2);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, end, { steps: 8 });
+    await capture('dragging');
+    await page.mouse.up();
+    await settled();
+  }
+  async function holdOnto(title, over) {
+    await settled();
+    const touch = await context.newCDPSession(page);
+    const from = await row(title).boundingBox(), to = await row(over).boundingBox();
+    const x = from.x + 20, y = from.y + from.height / 2, end = to.y + to.height * (to.y > from.y ? 0.8 : 0.2);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await page.waitForTimeout(600);
+    assert.equal(await main.locator('.members li.lifted').count(), 1, 'holding a row lifts it');
+    assert.equal(await page.getByRole('group', { name: /^Actions for/ }).filter({ visible: true }).count(), 0, 'and opens no menu');
+    for (let step = 1; step <= 8; step++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + (end - y) * step / 8 }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await settled();
+  }
   const capture = async label => {
     await page.screenshot({ path: path.join(output, `${width}-${scheme}-${label}.png`) });
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), label + ' fits');
+    // a phone's innerWidth grows with whatever sticks out, so measure against the real width
+    assert.deepEqual(await page.evaluate(width => document.documentElement.scrollWidth <= width ? [] : [...document.querySelectorAll('main *')].filter(node => node.getBoundingClientRect().right > width).map(node => `${node.tagName}.${node.className} ${node.getBoundingClientRect().right}`).slice(0, 8), width), [], label + ' fits');
   };
   try {
     await page.goto(origin + '/library');
@@ -239,6 +276,7 @@ async function check(browser, accounts, width, scheme) {
     for (const title of ['Alpha', 'Beta', 'Gamma']) await button('Remove ' + title).click();
     await main.getByRole('textbox', { name: 'playlist name' }).fill('Ordered playlist');
     await button('save').click();
+    await button('edit playlist').waitFor();
     await main.getByRole('heading', { name: 'Ordered playlist' }).waitFor();
     await main.getByRole('searchbox', { name: 'find a track to add' }).fill('alp');
     await button('Add Alpha').click();
@@ -276,10 +314,26 @@ async function check(browser, accounts, width, scheme) {
     await page.goto(origin + '/playlist/' + itemId('playlist', playlistUri));
     await button('edit playlist').click();
     await main.getByRole('textbox', { name: 'playlist name' }).fill('Their order');
-    await button('Move Beta up').click();
+    // a version of a track the playlist doesn't name is still that track
+    assert.deepEqual(await order(), ['Alpha', 'Beta']);
     await capture('playlist-editor');
+    await dragOnto('Beta', 'Alpha');
+    assert.deepEqual(await order(), ['Beta', 'Alpha'], 'a mouse drags the row itself');
+    await dragOnto('Beta', 'Alpha', { handle: true });
+    assert.deepEqual(await order(), ['Alpha', 'Beta'], 'the handle drags it too');
+    if (width === 390) { await holdOnto('Beta', 'Alpha'); assert.deepEqual(await order(), ['Beta', 'Alpha'], 'a held finger drags it'); await holdOnto('Alpha', 'Beta'); }
+    if (width === 390) assert.deepEqual(await order(), ['Alpha', 'Beta']);
+    assert.equal(await page.getByTestId('player-dock').count(), 0, 'pressing a row being edited plays nothing');
+    await button('Move Beta up').focus();
+    await page.keyboard.press('Enter');
+    await settled();
+    assert.deepEqual(await order(), ['Beta', 'Alpha'], 'a keyboard moves it');
+    await button('cancel').click();
+    await page.getByRole('button', { name: 'keep editing' }).click();
+    assert.deepEqual(await order(), ['Beta', 'Alpha']);
     deferred = new Set([playlistUri]);
     await button('save').click();
+    await button('edit playlist').waitFor();
     await main.getByRole('heading', { name: 'Their order' }).waitFor();
     const expected = tracks.slice(0, 2).reverse().map(subject);
     assert.deepEqual((await read(playlistUri)).value.items.map(item => item.subject), expected);
@@ -301,8 +355,8 @@ async function check(browser, accounts, width, scheme) {
     await main.getByRole('searchbox', { name: 'find your tracks' }).fill('a');
     await button('Add Alpha').click();
     await button('Add Beta').click();
-    await button('Move Beta up').click();
-    const albumCover = main.getByLabel('cover art (optional)');
+    await dragOnto('Beta', 'Alpha');
+    const albumCover = main.locator('input[type=file][aria-label="album cover"]');
     await albumCover.setInputFiles({ name: 'bad.png', mimeType: 'image/png', buffer: Buffer.from('not a PNG') });
     await main.getByText('could not open this image.', { exact: false }).waitFor();
     assert.equal(await main.getByRole('textbox', { name: 'album name' }).inputValue(), 'Chosen tracks');
@@ -317,13 +371,13 @@ async function check(browser, accounts, width, scheme) {
     };
     await button('make the album').click();
     await coverEntered.promise;
-    staleTrack = true;
+    goneTrack = true;
     coverReleased.resolve();
-    await main.getByText('a selected track changed.', { exact: false }).waitFor();
-    assert.equal(creates, beforeAlbum, 'a changed track cannot publish an album');
+    await main.getByText('a selected track is gone.', { exact: false }).waitFor();
+    assert.equal(creates, beforeAlbum, 'a track that is gone cannot publish an album');
     assert.equal(await main.getByRole('textbox', { name: 'album name' }).inputValue(), 'Chosen tracks');
     await main.getByRole('img', { name: 'selected cover preview' }).waitFor();
-    staleTrack = false;
+    goneTrack = false;
     holdCover = undefined;
     await button('make the album').click();
     await main.getByRole('heading', { name: 'Chosen tracks' }).waitFor();
@@ -331,16 +385,16 @@ async function check(browser, accounts, width, scheme) {
     const originalCover = await readCover();
     await button('edit album').click();
     const replacementFile = { name: 'replacement.heic', mimeType: 'image/heic', buffer: await fs.readFile(path.join(__dirname, 'fixtures/cover.heic')) };
-    await main.getByLabel('change album cover').setInputFiles(replacementFile);
+    await albumCover.setInputFiles(replacementFile);
     await button('keep current cover').click();
     assert.equal(await main.getByRole('img', { name: 'selected cover preview' }).count(), 0);
     assert.ok(await button('save').isDisabled());
-    await main.getByLabel('change album cover').setInputFiles(replacementFile);
+    await albumCover.setInputFiles(replacementFile);
     await main.getByRole('img', { name: 'selected cover preview' }).waitFor();
     await capture('album-cover-editor');
     failCover = true;
     await button('save').click();
-    await main.getByText('could not upload the cover. try saving again.', { exact: true }).waitFor();
+    await page.getByText('could not upload the cover. try saving again', { exact: true }).waitFor();
     assert.equal((await read(albumUri)).value.imageBlob.ref.$link, originalCover);
     failCover = false;
     await button('save').click();
@@ -361,8 +415,8 @@ async function check(browser, accounts, width, scheme) {
     assert.equal(await readCover(96), replacement, 'membership-only edits preserve the cover');
     for (const track of tracks) assert.equal((await read(track.record.uri)).cid, track.record.cid, 'album edits leave track metadata alone');
     await capture('album');
-    await context.route('https://pds.fixture.test/xrpc/com.atproto.sync.getBlob?*', route => route.fulfill({ status: 404 }));
-    const unavailableCover = page.waitForResponse(response => response.url().includes('com.atproto.sync.getBlob') && response.status() === 404);
+    coversGone = true;
+    const unavailableCover = page.waitForResponse(response => response.url().includes('/images/baf') && response.status() === 404);
     await page.reload();
     await unavailableCover;
     await page.waitForFunction(avatar => {
@@ -383,7 +437,7 @@ async function check(browser, accounts, width, scheme) {
     await button('delete it').click();
     await main.getByRole('alert').filter({ hasText: 'this album changed elsewhere. reload it before deleting.' }).waitFor();
     assert.equal((await read(albumUri)).cid, changedAlbum.cid);
-    await button('reload latest album').click();
+    await button('try again').click();
     await button('delete album').click();
     if (width === 390) {
       loseDelete = true;
@@ -400,12 +454,15 @@ async function check(browser, accounts, width, scheme) {
     for (const track of tracks) assert.equal((await read(track.record.uri)).cid, track.record.cid, 'album deletion leaves tracks published');
     assert.deepEqual(errors, []);
     console.log(`library, likes, playlist and album writes passed at ${width}px (${scheme})`);
+  } catch (error) {
+    await page.screenshot({ path: path.join(output, `${width}-${scheme}-failed.png`) }).catch(() => {});
+    throw error;
   } finally { await context.close(); }
 }
 
 (async () => {
   await fs.mkdir(output, { recursive: true });
-  const widths = [390, 1280], themes = ['light', 'dark'];
+  const widths = (process.env.WIDTHS ?? '390,1280').split(',').map(Number), themes = (process.env.THEMES ?? 'light,dark').split(',');
   const accounts = await fixtureAccounts(widths.flatMap(width => themes.map(scheme => `col${width}${scheme}`)));
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   try {

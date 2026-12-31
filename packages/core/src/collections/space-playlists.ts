@@ -2,6 +2,8 @@ import type { ListDetail, ListSummary, Track } from '../api.ts';
 import type { AuthConfig } from '../auth-config.ts';
 import type { Auth } from '../auth-state.ts';
 import { PlainError, sayFailure } from '../plain-error.ts';
+import { CollectionOrderConflict } from './collection-order.ts';
+import type { AlbumEntry } from './album-membership.ts';
 import { fromSpaceWireDeep, spaceXrpcBody, spaceXrpcPath } from '../space-address.ts';
 import { ownerTrackAddress } from '../track-access.ts';
 
@@ -189,6 +191,13 @@ export function createSpacePlaylists({ NSID, PLAYLIST_SPACE_TYPE, SPACE_MANAGING
         const byUri = new Map(value.items.map(item => [item.subject.uri, item]));
         if (uris.length !== value.items.length || uris.some(uri => !byUri.has(uri))) throw new PlainError('this playlist changed elsewhere. reload it and try again.');
         return { ...value, items: uris.map(uri => byUri.get(uri)!) };
+      }),
+      /** a whole edit in one write: its name and what it holds, where a number is a place in `held`, the uris it held when the edit began */
+      edit: (rkey: string, { name, held, entries }: { name: string; held: readonly string[]; entries: readonly AlbumEntry[] }) => write(rkey, value => {
+        const title = name.trim().slice(0, 64);
+        if (!title) throw new PlainError('a playlist needs a name.');
+        if (held.length !== value.items.length || held.some((uri, at) => uri !== value.items[at].subject.uri)) throw new CollectionOrderConflict();
+        return { ...value, name: title, items: entries.map(entry => typeof entry === 'number' ? value.items[entry] : { subject: subjectOf(entry) }) };
       }),
       rename: (rkey: string, name: string) => write(rkey, value => {
         const title = name.trim().slice(0, 64);

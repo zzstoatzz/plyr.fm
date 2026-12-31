@@ -112,6 +112,23 @@ test('a write keeps fields another app stored on the record and its items', asyn
   assert.equal(after.name, 'renamed');
 });
 
+test('an edit lands in one write, and never over a playlist that changed since', async () => {
+  const pds = fakePds();
+  const mine = session(pds);
+  const [a, b, c] = ['a', 'b', 'c'].map(key => track(`at://did:plc:a/fm.plyr.track/${key}`, key));
+  const { record } = await mine.create('mix', a);
+  await mine.add(record.rkey, b);
+  const held = [a.record.uri, b.record.uri];
+  const writes = () => pds.calls.filter(call => call === 'com.atproto.space.putRecord').length;
+  const before = writes();
+  await mine.edit(record.rkey, { name: ' night mix ', held, entries: [1, c] });
+  assert.equal(writes(), before + 1);
+  const saved = (await mine.read(record.rkey))!.value;
+  assert.equal(saved.name, 'night mix');
+  assert.deepEqual(saved.items.map(item => item.subject), [b, c].map(item => ({ uri: item.record.uri, cid: item.record.cid })));
+  await assert.rejects(mine.edit(record.rkey, { name: 'late', held, entries: [0] }), /changed elsewhere/);
+});
+
 test('a playlist whose record could not be written leaves no space behind', async () => {
   const pds = fakePds();
   const real = pds.agent.handle;

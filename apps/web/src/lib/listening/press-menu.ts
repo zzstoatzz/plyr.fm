@@ -1,5 +1,5 @@
-/** Opens a track's menu from right-click, or from a held touch on phones (iOS Safari never fires contextmenu for that). */
-export function pressMenu(node: HTMLElement, open: (x: number, y: number) => void) {
+/** Opens a track's menu from right-click, or from a held touch on phones (iOS Safari never fires contextmenu for that). Without `open` a hold is left to the list, which picks the row up. */
+export function pressMenu(node: HTMLElement, open: ((x: number, y: number) => void) | undefined) {
 	// app.css keeps the words in here from being selected by a finger, which iOS would do on the same hold
 	node.dataset.pressMenu = '';
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -10,18 +10,18 @@ export function pressMenu(node: HTMLElement, open: (x: number, y: number) => voi
 
 	let opened = -Infinity;
 	function contextmenu(event: MouseEvent) {
-		if (linked(event.target) || event.defaultPrevented) return;
+		if (!open || linked(event.target) || event.defaultPrevented) return;
 		event.preventDefault();
 		if (performance.now() - opened < 800) return;
 		cancel();
 		open(event.clientX, event.clientY);
 	}
 	function down(event: PointerEvent) {
-		if (event.pointerType !== 'touch' || !event.isPrimary) return;
+		if (!open || event.pointerType !== 'touch' || !event.isPrimary) return;
 		swallowClick = false;
 		start = { x: event.clientX, y: event.clientY, pointer: event.pointerId };
 		timer = setTimeout(() => {
-			if (!start) return;
+			if (!start || !open) return;
 			swallowClick = true;
 			opened = performance.now();
 			navigator.vibrate?.(10);
@@ -72,6 +72,7 @@ export function pressMenu(node: HTMLElement, open: (x: number, y: number) => voi
 	node.addEventListener('pointercancel', cancel);
 	node.addEventListener('click', click, true);
 	return {
+		update(next: typeof open) { open = next; if (!open) cancel(); },
 		destroy() {
 			cancel();
 			node.removeEventListener('contextmenu', contextmenu);

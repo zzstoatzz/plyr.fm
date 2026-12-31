@@ -1,4 +1,6 @@
+import { publicTrackReference } from '../publishing/track-reference.ts';
 import type { AlbumEntry } from './album-membership.ts';
+import type { CollectionItem } from './collection-order.ts';
 
 /** An edit in progress: entries are indices into the saved items, or tracks being added to an album. */
 export interface CollectionDraft { name: string; entries: AlbumEntry[]; cover: boolean }
@@ -7,6 +9,11 @@ export interface CollectionDraft { name: string; entries: AlbumEntry[]; cover: b
 export function draftChanged(draft: CollectionDraft, saved: { name: string; count: number }) {
   return draft.cover || draft.name.trim() !== saved.name.trim() || draft.entries.length !== saved.count
     || draft.entries.some((entry, index) => entry !== index);
+}
+
+/** What a public playlist holds once the draft is saved. A track that stays keeps its item exactly as it was stored. */
+export function playlistItems(items: readonly CollectionItem[], entries: readonly AlbumEntry[]): CollectionItem[] {
+  return entries.map(entry => typeof entry === 'number' ? items[entry] : { subject: publicTrackReference(entry) });
 }
 
 /**

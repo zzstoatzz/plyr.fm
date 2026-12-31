@@ -9,11 +9,11 @@
 	import PickRow from './PickRow.svelte';
 	import { live, playlistPicks } from './playlist-making';
 
-	let { did, tracks, name, onlyYou, id = 'new', add }: {
+	let { did, tracks, name, onlyYou, id = 'new', disabled = false, add }: {
 		did: string;
 		/** everything in the playlist, oldest first */
 		tracks: Track[];
-		name: string; onlyYou: boolean; id?: string;
+		name: string; onlyYou: boolean; id?: string; disabled?: boolean;
 		add: (track: Track) => void;
 	} = $props();
 
@@ -63,7 +63,7 @@
 		{:else if !found}<Loading label="searching" inline />
 		{:else if !found.tracks?.length}<p class="state" role="status">no tracks for “{found.term}”.</p>
 		{:else}
-			<ul aria-label="tracks found">{#each found.tracks as track (track.id)}<PickRow {track} added={held.has(track.record.uri)} add={() => put(track)} />{/each}</ul>
+			<ul aria-label="tracks found">{#each found.tracks as track (track.id)}<PickRow {track} {disabled} added={held.has(track.record.uri)} add={() => put(track)} />{/each}</ul>
 		{/if}
 	{:else}
 		<div class="head">
@@ -71,7 +71,7 @@
 			<a class="atlas" href={'/atlas?' + new URLSearchParams({ to: id })}><Icon name="atlas" size={16} /> atlas <Icon name="chevron" size={13} /></a>
 		</div>
 		{#if view.current.picks.length}
-			<ul aria-label={heading}>{#each view.current.picks as pick (pick.track.id)}<PickRow track={pick.track} {pick} add={() => put(pick.track)} />{/each}</ul>
+			<ul aria-label={heading}>{#each view.current.picks as pick (pick.track.id)}<PickRow track={pick.track} {pick} {disabled} add={() => put(pick.track)} />{/each}</ul>
 			{#if view.current.more}<button type="button" class="text-button others" disabled={view.current.loading} onclick={picks.others}><Icon name="refresh" size={16} /> show others</button>{/if}
 		{:else if view.current.loading}<Loading label="finding tracks" inline />
 		{:else if view.current.error}

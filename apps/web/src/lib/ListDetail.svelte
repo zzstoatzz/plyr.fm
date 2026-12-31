@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import type { AwaitStatus, ListDetail, Track } from '@plyr/next-core/api';
 	import type { CollectionRevision } from '@plyr/next-core/collections/collection-order';
 	import { applyCollectionRevision } from '@plyr/next-core/collections/projected-collection';
@@ -12,8 +12,10 @@
 	import Artwork from './ui/Artwork.svelte';
 	import CollectionArtwork from './collections/CollectionArtwork.svelte';
 	import Icon from './ui/Icon.svelte';
-	import Loading from './ui/Loading.svelte';
-	import TrackRow from './TrackRow.svelte';
+	import CollectionRows from './collections/CollectionRows.svelte';
+	import type { CollectionEdit } from './collections/collection-edit.svelte';
+	import LeaveGuard from './ui/LeaveGuard.svelte';
+	import { toast } from './toast.svelte';
 	import ImmersiveWash from './ui/ImmersiveWash.svelte';
 	import { catalogRuntime } from '@plyr/next-core/catalog/runtime';
 	import { compactCount } from './listening/format';
@@ -31,10 +33,14 @@
 	import { shareLink } from '$lib/share';
 	import PageTitle from '$lib/ui/PageTitle.svelte';
 
-	// onlyYou: read from the owner's own space; no share, no buy link, its own editor
+	// onlyYou: read from the owner's own space; no share, no buy link
 	let { list: indexed, onlyYou = false, reload }: { list: ListDetail; onlyYou?: boolean; reload?: () => Promise<void> } = $props();
 	let account = $state.raw(auth.getAuth());
-	let editing = $state(!!page.state.editPlaylist);
+	// editing happens on this page: the name, the cover and the rows below turn into the draft of themselves
+	let edit = $state.raw<CollectionEdit>();
+	let opening = $state(false);
+	let guard: LeaveGuard | undefined = $state();
+	let article: HTMLElement;
 	let queueRequest = $state<string>();
 	let pending = $state.raw<{ revision: CollectionRevision; baseline: string; tracks: Track[]; status: AwaitStatus; rpc: typeof account.rpc }>();
 	const owned = $derived(account.did === indexed.owner.did && !!account.rpc);
@@ -64,7 +70,7 @@
 		return () => controller.abort();
 	});
 	onMount(() => auth.subscribe(() => {
-		if (account.rpc !== auth.getAuth().rpc) { editing = false; pending = undefined; }
+		if (account.rpc !== auth.getAuth().rpc) { stopEditing(); pending = undefined; }
 		account = auth.getAuth();
 	}));
 	$effect(() => {
@@ -81,17 +87,55 @@
 		}).catch(() => {});
 		return () => { current = false; };
 	});
-	function saved(revision: CollectionRevision, status: AwaitStatus, tracks: Track[]) {
-		pending = { revision, baseline: indexed.record.cid, tracks, rpc: account.rpc, status };
-		editing = false;
+	async function startEditing() {
+		if (edit || opening || !owned) return;
+		opening = true;
+		const session = account;
+		try {
+			const { editCollection } = await import('./collections/collection-edit.svelte');
+			if (account.rpc !== session.rpc) return;
+			edit = editCollection({ account, list, hidden: onlyYou, saved });
+			await tick();
+			focusOn('.cancel');
+		} catch { toast.error('could not open the editor. try again.'); }
+		finally { opening = false; }
+	}
+	function stopEditing() {
+		edit?.stop();
+		edit = undefined;
+	}
+	async function doneEditing() {
+		stopEditing();
+		await tick();
+		focusOn('.edit');
+	}
+	/** Whichever of these is on screen: the narrow page keeps save and cancel at the bottom, the wide one beside the cover. */
+	const focusOn = (selector: string) => [...article.querySelectorAll<HTMLElement>(selector)].find(node => node.offsetParent)?.focus({ preventScroll: true });
+	onMount(() => {
+		if (page.state.editPlaylist) void startEditing();
+		return stopEditing;
+	});
+	async function saved(now?: { revision: CollectionRevision; status: AwaitStatus; tracks: Track[] }) {
+		if (now) pending = { ...now, baseline: indexed.record.cid, rpc: account.rpc };
+		else await reload?.();
 		doneAdding(indexed.record.uri);
 		edits++;
-		if (status === 'indexed') void invalidateAll();
+		if (now?.status === 'indexed') void invalidateAll();
+		await doneEditing();
 	}
 	const title = $derived(list.metadata.name || (list.object === 'album' ? 'untitled album' : 'untitled playlist'));
 	// the play label goes to plyr.fm's queue service, so an only-you playlist's name never does
 	const playLabel = $derived(onlyYou ? 'playlist' : title);
-	const tracks = $derived(list.members.flatMap(member => member.track ? [member.track] : []));
+	const savedRows = $derived.by(() => {
+		const seen = new Map<string, number>();
+		return list.members.map(({ subject, track }) => {
+			const at = seen.get(subject.uri) ?? 0;
+			seen.set(subject.uri, at + 1);
+			return { key: `${subject.uri}#${at}`, track };
+		});
+	});
+	const rows = $derived(edit?.rows ?? savedRows);
+	const tracks = $derived(rows.flatMap(row => row.track ? [row.track] : []));
 	// an album closed to this listener says how to get in, as its tracks' own pages do; that covers the buy link too
 	const closed = $derived(!onlyYou && list.object === 'album' && account.did !== list.owner.did ? closedRelease(tracks, authConfig.AUDIO_SPACE_TYPE) : undefined);
 	let admitted = $state(false);
@@ -120,20 +164,35 @@
 
 <PageTitle name={title} />
 
-<article class="page-content immersive" class:playlist={list.object === 'playlist'} class:album={list.object === 'album'}>
+{#if edit}<LeaveGuard bind:this={guard} when={edit.changed && !edit.busy && !edit.gone} />{/if}
+
+{#snippet finish(draft: CollectionEdit)}
+	<button type="button" class="hero-pill cancel" disabled={!!draft.busy} onclick={() => guard?.ask(doneEditing)}>cancel</button>
+	<button type="button" class="hero-pill primary" disabled={!draft.canSave} onclick={draft.save}>{draft.busy === 'saving' ? 'saving…' : 'save'}</button>
+{/snippet}
+
+<article class="page-content immersive" class:playlist={list.object === 'playlist'} class:album={list.object === 'album'} class:editing={!!edit} bind:this={article}>
 	{#if covers[0] || list.media?.artwork}<ImmersiveWash src={list.media?.artwork?.url ?? covers[0]} />{/if}
 	<div class="fit"><div class="layout">
 	<header>
 		<div class="cover" class:collage>
 			{#if collage}
 				{#each covers as cover (cover)}<Artwork src={cover} eager />{/each}
+			{:else if edit && list.object === 'album'}
+				{#await import('./collections/AlbumCoverPicker.svelte')}<CollectionArtwork {list} eager />
+				{:then picker}<picker.default bind:file={edit.cover} bind:pending={edit.coverPending} disabled={edit.locked}>{#snippet current()}<CollectionArtwork {list} eager />{/snippet}</picker.default>{/await}
 			{:else}
 				<CollectionArtwork {list} eager />
 			{/if}
 		</div>
 		<div class="copy">
 			<p class="kind">{list.object}</p>
-			<h1>{title}</h1>
+			{#if edit}
+				{@const draft = edit}
+				<!-- the title itself, typed into: the copy beside it makes it as tall as its words -->
+				<h1 class="naming"><span aria-hidden="true">{draft.name || ' '}</span><textarea rows="1" maxlength="64" aria-label={`${list.object} name`} placeholder={`name this ${list.object}`} enterkeyhint="done" autocomplete="off"
+					bind:value={draft.name} disabled={!!draft.busy} onkeydown={event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); event.currentTarget.blur(); } }}></textarea></h1>
+			{:else}<h1>{title}</h1>{/if}
 			<div class="meta">
 				{#if onlyYou}<span class="hero-chip"><Icon name="lock" size={14} /> only you</span>{/if}
 				{#if owner}<a class="owner" href={`/u/${list.owner.did}`}><Artwork src={owner.avatar_url ?? undefined} fallbackIcon="user" />{owner.display_name || owner.handle}</a>{/if}
@@ -141,8 +200,19 @@
 				{#if seconds > 0}<span class="hero-chip"><b>{catalogRuntime(seconds)}</b></span>{/if}
 				{#if list.metrics.total_plays > 0}<span class="hero-chip"><b>{compactCount(list.metrics.total_plays)}</b> {list.metrics.total_plays === 1 ? 'play' : 'plays'}</span>{/if}
 				{#if Number.isFinite(year)}<span class="hero-chip"><b>{year}</b></span>{/if}
-				{#if list.metrics.member_count > tracks.length}<span class="hero-chip">{list.metrics.member_count - tracks.length} unavailable</span>{/if}
+				{#if rows.length > tracks.length}<span class="hero-chip">{rows.length - tracks.length} unavailable</span>{/if}
 			</div>
+			{#if edit}
+				{@const draft = edit}
+				<div class="actions finish">{@render finish(draft)}</div>
+				{#if draft.confirming}
+					<p class="sure">delete this {list.object}? {list.object === 'album' ? 'its tracks stay published.' : 'the tracks in it stay where they are.'}</p>
+					<div class="actions deleting">
+						<button type="button" class="hero-pill danger" disabled={!!draft.busy} onclick={draft.delete}>{draft.busy === 'deleting' ? 'deleting…' : 'delete it'}</button>
+						<button type="button" class="hero-pill keep" disabled={!!draft.busy} onclick={async () => { draft.confirming = false; await tick(); focusOn('.delete'); }}>keep {list.object}</button>
+					</div>
+				{:else}<button type="button" class="text-button edit delete" disabled={draft.locked} onclick={async () => { draft.confirming = true; await tick(); focusOn('.keep'); }}>delete {list.object}</button>{/if}
+			{:else}
 			<div class="actions">
 				<PlayButton class="hero-pill primary" text name={title} context={tracksContext(tracks)} disabled={!tracks.length} start={() => player.play(tracks[0], tracks, playLabel)} />
 				{#if bought.current}<OwnedLine owned={bought.current} />
@@ -152,49 +222,26 @@
 				{#if !onlyYou}<button type="button" class="hero-round" aria-label={`Share ${title}`} onclick={share}><Icon name="share" /></button>{/if}
 			</div>
 			{#if closed && !bought.current}<WaysIn track={closed} {offer} {support} bind:admitted />{/if}
-			{#if owned && !editing}<button type="button" class="text-button edit" disabled={saving} onclick={() => { editing = true; }}>edit {list.object}</button>{/if}
+			{#if owned}<button type="button" class="text-button edit" disabled={saving || opening} onclick={startEditing}>edit {list.object}</button>{/if}
+			{/if}
 			{#if queueRequest === list.record.uri && player.snapshot.queueError}<p role="status" class="state">{player.snapshot.queueError}</p>{/if}
 		</div>
 	</header>
 	<div class="body">
-	{#if accepted}
+	{#if accepted && accepted.status !== 'indexed'}
 		<p class="state" role="status">{accepted.status === 'rejected' ? 'saved to your account. the catalog could not apply it.' : 'saved to your account. the catalog is catching up.'}</p>
 	{/if}
-	{#if editing && owned && onlyYou}
-		{#key account.rpc}
-			{#await import('./collections/OnlyYouEditor.svelte')}
-				<Loading label="loading editor" inline />
-			{:then editor}
-				<editor.default {account} {list} saved={async () => { editing = false; doneAdding(indexed.record.uri); await reload?.(); edits++; }} close={() => { editing = false; }} />
-			{:catch}
-				<p role="alert" class="state">could not open the editor.</p>
-				<button type="button" class="text-button" onclick={() => { editing = false; }}>close editor</button>
-			{/await}
-		{/key}
-	{:else if editing && owned}
-		{#key account.rpc}
-			{#await import('./collections/CollectionEditor.svelte')}
-				<Loading label="loading editor" inline />
-			{:then editor}
-				<editor.default {account} {list} {saved} close={() => { editing = false; }} />
-			{:catch}
-				<p role="alert" class="state">could not open the editor.</p>
-				<button type="button" class="text-button" onclick={() => { editing = false; }}>close editor</button>
-			{/await}
-		{/key}
-	{:else}
-		<section class="members one-line-rows" aria-label={`${title} tracks`}>
-			{#each list.members as member, index (member.position)}
-				{#if member.track}<TrackRow track={member.track} collection={tracks} label={playLabel} number={list.object === 'album' ? index + 1 : undefined} />
-				{:else}<p class="state unavailable">{#if list.object === 'album'}<span class="number">{index + 1}</span>{/if}<span>track unavailable</span></p>{/if}
-			{:else}
-				{#if !maker}<p class="state">no tracks yet.</p>{/if}
-			{/each}
-		</section>
-		{#if maker}
-			{#key maker}<PlaylistAdd did={indexed.owner.did} {tracks} name={title} {onlyYou} id={list.id} add={maker.add} />{/key}
-		{/if}
+	{#if edit?.problem}<p class="state" role="alert" {@attach node => node.scrollIntoView({ block: 'nearest' })}>{edit.problem} <button type="button" class="text-button" onclick={edit.restart}>{edit.changed ? 'drop your changes and reload' : 'try again'}</button></p>{/if}
+	<CollectionRows {rows} name={title} label={playLabel} numbered={list.object === 'album'} edit={edit} />
+	{#if !rows.length && !maker}<p class="state">no tracks yet.</p>{/if}
+	{#if maker}
+		{#key maker}<PlaylistAdd did={indexed.owner.did} {tracks} name={title} {onlyYou} id={list.id} disabled={edit && (edit.locked || edit.full)} add={edit?.add ?? maker.add} />{/key}
+	{:else if edit && account.did}
+		{@const draft = edit}
+		{@const did = account.did}
+		{#await import('./collections/AlbumTrackPicker.svelte') then picker}<picker.default {did} selected={draft.uris} disabled={draft.locked || draft.full} add={draft.add} />{/await}
 	{/if}
+	{#if edit}<div class="bar">{@render finish(edit)}</div>{/if}
 	</div>
 	</div></div>
 </article>
@@ -218,14 +265,18 @@
 	.buy:hover { text-decoration: none; }
 	.edit { margin-top: 0.5rem; margin-left: -0.5rem; color: var(--accent); }
 	.body { min-width: 0; }
-	.members { display: grid; }
-	/* rows sit straight on the page, as on home and artist pages */
-	.playlist .members { gap: 0.15rem; }
-	.playlist .unavailable { min-height: 4.65rem; display: flex; align-items: center; margin: 0; }
-	/* a straight hairline inside the row's padding, not a border that curls up at the rounded hover corners */
-	.album .members :global(.track:not(:last-child))::after { content: ''; position: absolute; inset: auto 0.75rem 0; height: 1px; background: var(--line); pointer-events: none; }
-	.album .unavailable { display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; margin: 0 -0.5rem; padding-inline: 0.5rem; border-bottom: 1px solid var(--line); }
-	.album .number { width: 2.25rem; text-align: center; color: var(--faint); font-variant-numeric: tabular-nums; }
+	.naming { display: grid; width: 100%; }
+	.naming > * { grid-area: 1 / 1; min-width: 0; padding-bottom: 0.1em; white-space: pre-wrap; overflow-wrap: anywhere; }
+	.naming span { visibility: hidden; }
+	.naming textarea { width: 100%; height: 100%; margin: 0; padding: 0 0 0.1em; border: 0; border-radius: 0; outline: 0; resize: none; overflow: hidden; background: none; box-shadow: 0 1.5px 0 var(--line); color: inherit; font: inherit; letter-spacing: inherit; line-height: inherit; text-align: inherit; }
+	.naming textarea:focus { box-shadow: 0 1.5px 0 var(--accent); }
+	.naming textarea::placeholder { color: var(--faint); }
+	.delete { color: var(--danger); }
+	.danger { background: var(--danger); color: var(--bg); }
+	.sure { margin-top: 1rem; color: var(--muted); font-size: var(--t-14); }
+	.deleting { margin-top: 0.6rem; }
+	/* narrow, the list is under the cover: save and cancel stay in reach at the bottom instead */
+	.bar { display: none; }
 	/* stacked, or in the narrow column: the controls fill the width, wrapping when they have to */
 	@container page (max-width: 44rem) or (min-width: 51rem) {
 		.actions { gap: 0.5rem; width: 100%; justify-content: center; }
@@ -251,5 +302,15 @@
 		.meta { justify-content: center; }
 		.owner { flex-basis: 100%; justify-content: center; margin: 0 0 0.25rem; }
 		.edit { margin-left: 0; }
+	}
+	@container page (max-width: 50.99rem) {
+		.finish { display: none; }
+		.bar { position: sticky; bottom: calc(1rem + var(--bar-offset, 0px)); z-index: 3; display: flex; justify-content: flex-end; gap: 0.5rem; width: fit-content; margin: 1rem 0 0 auto; padding: 0.4rem; border: 1px solid var(--line); border-radius: 999px; background: light-dark(rgb(255 255 255 / 0.72), rgb(20 20 20 / 0.66)); backdrop-filter: blur(18px); box-shadow: 0 0.6rem 2rem rgb(0 0 0 / 0.14); }
+		.bar :global(.cancel) { background: none; color: var(--muted); }
+	}
+	:global(.frame.hasPlayer) article { --bar-offset: var(--dock); }
+	@media (max-width: 720px) {
+		article { --bar-offset: var(--tabs); }
+		:global(.frame.hasPlayer) article { --bar-offset: calc(var(--tabs) + var(--dock)); }
 	}
 </style>

@@ -5,7 +5,9 @@
   import { isPrivateTrack } from '@plyr/next-core/track-access';
   import { api } from '$lib/api';
   import LoadFailed from '$lib/ui/LoadFailed.svelte';
+  import Icon from '$lib/ui/Icon.svelte';
   import Loading from '$lib/ui/Loading.svelte';
+  import PickRow from './PickRow.svelte';
 
   // your tracks by search or tag, never one long list to scroll
   let { did, selected, add, disabled }: { did: string; selected: Set<string>; add: (track: Track) => void; disabled: boolean } = $props();
@@ -27,40 +29,37 @@
   onMount(() => { load(); return () => { live = false; }; });
 </script>
 
-<h3>add tracks you've posted</h3>
-<input type="search" bind:value={query} placeholder="find your tracks" aria-label="find your tracks" autocomplete="off" {disabled} />
-{#if tags.length}
-  <div class="chips">
-    {#each tags as item (item.name)}
-      <button type="button" class="chip" aria-pressed={tag === item.name} onclick={() => { tag = tag === item.name ? undefined : item.name; }}>{item.name} <small>{item.count}</small></button>
-    {/each}
-  </div>
-{/if}
-{#if failed}<LoadFailed what="your tracks" retry={load} />
-{:else if !all}<Loading label="loading your tracks" inline />
-{:else if searching}
-  {#if found.length}
-    <ul>
-      {#each found as track (track.record.uri)}
-        <li>
-          <span>{track.metadata.title}</span>
-          <button class="text-button" type="button" disabled={disabled || selected.has(track.record.uri)} aria-label={`Add ${track.metadata.title}`} onclick={() => add(track)}>
-            {selected.has(track.record.uri) ? 'added' : 'add'}
-          </button>
-        </li>
+<section aria-label="add your tracks">
+  <label class="find">
+    <Icon name="search" size={18} />
+    <input type="search" bind:value={query} placeholder="add a track you've posted" aria-label="find your tracks" autocomplete="off" {disabled} />
+    {#if query}<button type="button" class="icon-button" aria-label="clear" onclick={() => { query = ''; }}><Icon name="remove" size={16} /></button>{/if}
+  </label>
+  {#if tags.length}
+    <div class="chips">
+      {#each tags as item (item.name)}
+        <button type="button" class="chip" aria-pressed={tag === item.name} onclick={() => { tag = tag === item.name ? undefined : item.name; }}>{item.name} <small>{item.count}</small></button>
       {/each}
-    </ul>
-  {:else}<p class="subtle">nothing matches.</p>{/if}
-{/if}
+    </div>
+  {/if}
+  {#if failed}<LoadFailed what="your tracks" retry={load} />
+  {:else if !all}<Loading label="loading your tracks" inline />
+  {:else if searching}
+    {#if found.length}
+      <ul>{#each found as track (track.record.uri)}<PickRow {track} place="album" added={selected.has(track.record.uri)} {disabled} add={() => add(track)} />{/each}</ul>
+    {:else}<p class="state">nothing matches.</p>{/if}
+  {/if}
+</section>
 
 <style>
-  h3 { margin-block: 1rem 0.35rem; }
-  input { width: 100%; min-height: 2.75rem; padding: 0 0.9rem; border-radius: 0.75rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: max(16px, 1rem); }
+  .find { display: flex; align-items: center; gap: 0.7rem; height: 3rem; margin-block: 0.9rem 0.8rem; padding-inline: 1rem; border-radius: 999px; background: var(--raised); color: var(--faint); }
+  .find:focus-within { outline: 2px solid var(--accent); }
+  input { flex: 1; width: 100%; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: var(--t-16); }
+  input::placeholder { color: var(--muted); }
+  input::-webkit-search-cancel-button { display: none; }
   .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-block: 0.6rem; }
   .chip { min-height: 2rem; padding: 0 0.75rem; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); }
   .chip[aria-pressed='true'] { background: var(--text); color: var(--bg); border-color: var(--text); }
   .chip small { opacity: 0.7; }
-  .subtle { color: var(--muted); }
   ul { list-style: none; padding: 0; margin: 0.5rem 0 0; }
-  li { display: flex; gap: 0.5rem; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding-block: 0.25rem; overflow-wrap: anywhere; }
 </style>

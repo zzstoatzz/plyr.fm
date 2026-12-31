@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import { onMount, untrack } from 'svelte';
   import { albumIdFromUri, type Track } from '@plyr/next-core/api';
+  import { moveItem } from '@plyr/next-core/behaviors/reorder';
   import { auth } from '$lib/auth';
   import EditorPanel from '$lib/catalog/EditorPanel.svelte';
   import { createPds } from '$lib/pds';
@@ -10,7 +11,7 @@
   import AlbumTrackPicker from './AlbumTrackPicker.svelte';
   import CollectionJournal from './CollectionJournal.svelte';
   import { collectionJournal } from './CollectionJournal.svelte.ts';
-  import OrderRows from './OrderRows.svelte';
+  import CollectionRows from './CollectionRows.svelte';
 
   let { account, back }: { account: ReturnType<typeof auth.getAuth> & { did: string }; back?: () => void } = $props();
   const pds = untrack(() => createPds(account));
@@ -23,6 +24,7 @@
   let imagePending = $state(false);
   let entries = $state.raw<Track[]>([]);
   let selected = $derived(new Set(entries.map(track => track.record.uri)));
+  const rows = $derived(entries.map(track => ({ key: track.record.uri, track })));
   let error = $state('');
   let busy = $state(false);
   let blocked = $derived(busy || journal.view.loading || !!journal.view.error || journal.view.operations.some(operation => !operation.archived));
@@ -32,12 +34,6 @@
     void journal.refresh();
     return () => { live = false; };
   });
-
-  function move(from: number, to: number) {
-    const next = [...entries];
-    [next[from], next[to]] = [next[to], next[from]];
-    entries = next;
-  }
 
   async function create(event: SubmitEvent) {
     event.preventDefault();
@@ -64,10 +60,11 @@
   <CollectionJournal {...journal.view} pds={pds} refresh={journal.refresh} />
   <form onsubmit={create}>
     <label>album name <input bind:value={name} required maxlength="64" disabled={blocked} /></label>
-    <AlbumCoverPicker bind:file={artwork} bind:pending={imagePending} disabled={blocked} />
+    <div class="cover"><AlbumCoverPicker bind:file={artwork} bind:pending={imagePending} disabled={blocked} /></div>
     {#if entries.length}
-      <OrderRows rows={entries.map(track => ({ key: track.record.uri, title: track.metadata.title }))} {move}
-        remove={index => { entries = entries.filter((_, position) => position !== index); }} disabled={blocked} />
+      <CollectionRows rows={rows} name={name.trim() || 'new album'} numbered edit={{
+        move: (from, to) => { entries = moveItem(entries, from, to); },
+        remove: index => { entries = entries.filter((_, position) => position !== index); }, locked: blocked }} />
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}
     <div class="editor-actions">
@@ -79,3 +76,7 @@
   </form>
   <AlbumTrackPicker did={account.did} {selected} disabled={blocked || entries.length >= 500} add={track => { entries = [...entries, track]; }} />
 </EditorPanel>
+
+<style>
+  .cover { width: 10rem; }
+</style>

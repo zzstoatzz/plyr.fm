@@ -10,7 +10,7 @@
 	import Icon from '$lib/ui/Icon.svelte';
 	import PressMark from '$lib/ui/PressMark.svelte';
 
-	let { track, pick, added = false, add }: { track: Track; pick?: PlaylistPick; added?: boolean; add: () => void } = $props();
+	let { track, pick, added = false, disabled = false, place = 'playlist', add }: { track: Track; pick?: PlaylistPick; added?: boolean; disabled?: boolean; /** what the + adds to */ place?: 'playlist' | 'album'; add: () => void } = $props();
 	const context = $derived(tracksContext([track]));
 	const state = $derived(contextState(context));
 	const does = $derived(contextPress(context));
@@ -33,7 +33,7 @@
 			</span>
 		{/if}
 	</div>
-	<button type="button" class="plus" class:added aria-label={added ? `${title} is in this playlist` : `Add ${title}`} disabled={added} onclick={add}><Icon name={added ? 'done' : 'add'} size={18} /></button>
+	<button type="button" class="plus" class:added aria-label={added ? `${title} is in this ${place}` : `Add ${title}`} disabled={added || disabled} onclick={add}><Icon name={added ? 'done' : 'add'} size={18} /></button>
 </li>
 
 <style>
