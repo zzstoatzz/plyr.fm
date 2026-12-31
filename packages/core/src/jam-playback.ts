@@ -472,9 +472,8 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     if (active.phase !== 'connected' || !session?.takes()) return command({ action: desired ? 'play' : 'pause' }, expected);
     intend(desired);
     update({ error: undefined });
-    // play after a song has run out goes on to the next one, or starts the last one over
-    if (desired && current && over(current, session)) return command({ action: 'selectTrack', index: current.index + 1 < current.queue.length ? current.index + 1 : current.index, playing: true }, current);
-    if (target().ready && target().current?.id === active.state?.queue[active.state.index]?.id) {
+    // play after a song has run out goes on to the next one, or starts the last one over: the service says which, and this sound is done
+    if (!(desired && current && over(current, session)) && target().ready && target().current?.id === active.state?.queue[active.state.index]?.id) {
       try {
         if (desired) {
           // the jam went on without this device: catch up first, in the tap itself, or a browser won't play

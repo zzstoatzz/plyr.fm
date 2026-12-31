@@ -168,8 +168,11 @@ async function party(t: TestContext, dids: string[], asleep: string[]) {
       if (said.type === 'ping') { setTimeout(() => say({ type: 'pong', id: said.id, serverTimeMs: wall + clock }), 40); return; }
       setTimeout(() => {
         const taken = said.occurrence === room.occurrence;
-        if (taken) room = said.action !== 'selectTrack' ? { ...room, playing: said.action === 'play', revision: room.revision + 1, positionMs: Math.min(60_000, room.positionMs + (room.playing ? wall + clock - room.updatedAtMs : 0)), updatedAtMs: wall + clock }
-          : { ...room, index: said.index, playing: said.playing ?? room.playing, occurrence: room.occurrence + 1, revision: room.revision + 1, positionMs: 0, updatedAtMs: wall + clock };
+        // as the service's own transition does
+        if (taken) { const position = Math.min(60_000, room.positionMs + (room.playing ? wall + clock - room.updatedAtMs : 0));
+          const index = said.action === 'selectTrack' ? said.index : said.action === 'play' && position >= 59_750 ? Math.min(room.index + 1, room.queue.length - 1) : room.index;
+          const again = index !== room.index || said.action === 'play' && position >= 59_750;
+          room = { ...room, index, playing: said.action === 'selectTrack' ? said.playing ?? room.playing : said.action === 'play', occurrence: room.occurrence + Number(again), revision: room.revision + 1, positionMs: again ? 0 : position, updatedAtMs: wall + clock }; }
         outcomes.push(taken ? 'applied' : 'conflict');
         if (taken) for (const device of devices) device.say({ type: 'state', state: room, serverTimeMs: wall + clock });
         say({ type: 'result', id: said.id, outcome: outcomes.at(-1), state: room, serverTimeMs: wall + clock });
