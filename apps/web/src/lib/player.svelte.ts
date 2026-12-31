@@ -1,4 +1,4 @@
-import { PlainError, sayFailure } from '@plyr/next-core/plain-error';
+import { noAnswer, PlainError, sayFailure } from '@plyr/next-core/plain-error';
 import { EmbedCaptureAnalysis } from './embed/capture-analysis';
 import type { EmbedSnapshot } from '@plyr/next-core/embed-events';
 import { tracePlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
@@ -14,11 +14,12 @@ import { blockedSet } from './blocked-accounts';
 import type { createJamPlayback, ActiveJam } from '@plyr/next-core/jam-playback';
 import type { JamIntent, JamLook } from '@plyr/next-core/jam-connection';
 import { jamAddedWords } from '@plyr/next-core/jam-words';
-import { PickUp } from '@plyr/next-core/pick-up';
+import { PICK_UP_DELAYS_MS, PickUp } from '@plyr/next-core/pick-up';
 import { PlayOutbox } from '@plyr/next-core/play-outbox';
 import { playMetrics } from '@plyr/next-core/play-metrics';
 import { artistName } from '@plyr/next-core/artist-name';
 import { subscribeCatalogChanges } from '@plyr/next-core/catalog/changes';
+import { ApiError } from '@plyr/next-core/api';
 import { hiddenCopy, listedCopy, madePublic, notThere } from '@plyr/next-core/moved-track';
 import { nowPlayingArtwork, trackArtwork } from '@plyr/next-core/artwork';
 import { editPrivateQueue, withoutPrivateTrack } from '@plyr/next-core/publishing/private-music';
@@ -41,6 +42,19 @@ import type { Did } from '@plyr/next-core/auth-state';
 import { toast } from './toast.svelte';
 
 const admit = createQueueAdmission(authConfig, {}, typeof navigator === 'undefined' ? '' : deviceLabel(navigator.userAgent));
+
+/** Waits this long, or until the browser says it's online again. */
+function connectionOr(ms: number, signal: AbortSignal) {
+	return new Promise<void>(resolve => {
+		const waits = new AbortController(), done = () => { clearTimeout(timer); waits.abort(); resolve(); };
+		const timer = setTimeout(done, ms);
+		window.addEventListener('online', done, { signal: waits.signal });
+		signal.addEventListener('abort', done, { signal: waits.signal });
+	});
+}
+
+/** Whether anything answers at an address, even with a refusal. */
+const answers = (url: string) => fetch(url, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(5_000) }).then(() => true, () => false);
 
 class Player {
 	queue = $state.raw<Track[]>([]);
@@ -174,7 +188,8 @@ class Player {
 			loaded: () => this.#ready(),
 			prepare: (tracks, index, seconds) => { void this.#prepare(tracks[index], seconds); },
 			seek: seconds => this.#seekMedia(seconds),
-			play: () => this.#playMedia(),
+			// a song waiting for its connection starts by itself
+			play: () => { if (this.#pickUp.active) this.#wantsPlay = true; else this.#playMedia(); },
 			// paused with no press on its way: nothing here is about to play any more
 			pause: () => { this.#pause(); if (!this.snapshot.waiting) this.#wantsPlay = false; },
 			setQueue: (tracks, index) => { if (!this.localMode && !this.#embedded) { this.queue = tracks; this.index = index; } },
@@ -897,40 +912,45 @@ class Player {
 		this.loading = false;
 		if (!audio.src) return;
 		tracePlayback('load failed', { error: audio.error?.code });
-		if (wanted && this.#lengthKnown() && !this.localMode && !this.#embedded && !this.jam && !this.liveStation) {
+		if (wanted && !this.localMode && !this.#embedded && !this.jam && !this.liveStation) {
 			this.loading = true;
-			if (source && audio.currentTime > 0 && /^https?:/.test(audio.currentSrc)) return this.#goOnWith(audio, source);
-			if (await this.#model.brokeOff(audio.currentTime) || source !== this.#audioSource) return;
+			if (source && /^https?:/.test(audio.currentSrc)) return this.#goOnWith(audio, source);
+			if (this.#lengthKnown() && (await this.#model.brokeOff(audio.currentTime) || source !== this.#audioSource)) return;
 			this.loading = false;
 		}
 		this.error = 'could not load this audio';
 	}
 
-	/** The connection dropped partway through a song: once the audio can be had again, it goes on from where it broke off. */
+	/** The connection dropped partway through a song, or before its first sound: once the audio can be had again, it goes on from where it broke off. */
 	async #goOnWith(audio: HTMLAudioElement, source: AbortController) {
 		const track = this.#mediaTrack;
 		if (!track) return;
-		const broken = this.#broken = { source, seconds: audio.currentTime };
+		const broken = this.#broken = { source, seconds: audio.currentTime }, started = broken.seconds > 0;
 		const here = () => source === this.#audioSource && !source.signal.aborted && !this.jam && !this.liveStation;
 		this.#wantsPlay = true;
 		tracePlayback('broke off', { position: broken.seconds });
 		// asked beside the tries: with the connection gone the answer can take half a minute
-		void this.#model.brokeOff(broken.seconds).then(followed => { if (followed && this.#broken === broken) this.#pickUp.stop(); });
+		if (started) void this.#model.brokeOff(broken.seconds).then(followed => { if (followed && this.#broken === broken) this.#pickUp.stop(); });
+		const giveUp = () => { if (here()) { this.#wantsPlay = false; this.loading = false; this.error = 'could not load this audio'; } };
+		let refused = 0;
 		await this.#pickUp.start(track.id, broken.seconds, {
 			wanted: () => here() && this.#wantsPlay,
-			waiting: () => { if (here()) { this.loading = true; this.time = broken.seconds; } },
+			waiting: () => { if (here()) { this.loading = true; this.error = undefined; this.time = broken.seconds; } },
 			load: async () => {
 				this.#listening.discontinue(this.#token);
 				audio.load();
 				const loaded = await this.#ready().then(() => true, () => false);
-				return !here() ? 'superseded' : loaded ? 'ready' : 'failed';
+				if (here() && loaded) return 'ready';
+				// it's the file and not the connection: waiting longer won't help
+				if (here() && !started && await answers(audio.currentSrc) && ++refused > 1 && this.#wantsPlay) { giveUp(); return 'said'; }
+				return here() ? 'failed' : 'superseded';
 			},
 			resume: async () => {
 				tracePlayback('picked up', { position: broken.seconds });
 				audio.currentTime = broken.seconds;
 				this.#playMedia();
 			},
-			giveUp: () => { if (here()) { this.#wantsPlay = false; this.loading = false; this.error = 'could not load this audio'; } },
+			giveUp,
 			dropped: () => { if (here()) this.loading = false; }
 		});
 	}
@@ -993,7 +1013,7 @@ class Player {
 		const step: typeof tracePlayback = (event, fields) => { if (!quietly && !this.liveStation) tracePlayback(event, fields); };
 		step('load', { track: isPrivateTrack(track) ? 'private' : track.id });
 		try {
-			try { media = await resolve(source.signal); }
+			try { media = await this.#lookUp(resolve, source.signal, count && !quietly); }
 			finally { if (this.#audioSource === source) this.preparing = false; }
 			source.signal.throwIfAborted();
 			this.#releaseMedia = media.release;
@@ -1023,6 +1043,21 @@ class Player {
 			}
 			return false;
 		}
+	}
+
+	/** Asks where a song's audio is. With no connection to ask over, it asks again for a while; whoever wanted the song still decides if it plays. */
+	async #lookUp(resolve: (signal: AbortSignal) => Promise<AudioSource>, signal: AbortSignal, patient: boolean) {
+		const until = performance.now() + 45_000; // one try can take half a minute itself
+		for (const delay of patient ? PICK_UP_DELAYS_MS : []) {
+			try { return await resolve(signal); }
+			catch (error) {
+				const unreachable = noAnswer(error) || error instanceof ApiError && error.status === 0;
+				if (!unreachable || signal.aborted || performance.now() + delay > until || this.localMode || this.#embedded || this.jam || this.liveStation) throw error;
+			}
+			await connectionOr(delay, signal);
+			signal.throwIfAborted();
+		}
+		return resolve(signal);
 	}
 
 	/** WebKit can say a track has loaded while its length is still 0; moved then, it forgets the place or loads broken */
@@ -1094,7 +1129,7 @@ class Player {
 			return audio.play();
 		}) : audio.play();
 		void playing.catch((cause: unknown) => {
-			if (source?.signal.aborted || (this.liveStation && !this.liveListening)) return;
+			if (source?.signal.aborted || (this.liveStation && !this.liveListening) || this.#pickUp.active) return;
 			this.loading = false;
 			if (!this.liveStation && cause instanceof DOMException && cause.name === 'AbortError') return; // paused before it started
 			if (this.liveStation) this.liveListening = false;
@@ -1109,7 +1144,8 @@ class Player {
 	}
 	async #seekMedia(position: number) {
 		this.#showPrepared();
-		await this.#ready();
+		// broken off: it starts there once its connection is back
+		await this.#ready().catch(error => { if (!this.#pickUp.active) throw error; });
 		this.#setPosition(position);
 	}
 	#early: { position: number } | undefined;
