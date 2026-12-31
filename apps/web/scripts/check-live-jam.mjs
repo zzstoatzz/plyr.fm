@@ -114,6 +114,8 @@ try {
       space = candidate;
       return true;
     }
+    // a jam that's over takes its space with it, and so does any older one the account left behind
+    if (url.pathname === '/xrpc/com.atproto.space.deleteSpace') return body.space?.startsWith(`at:space/${session.did}/${jamType}/`);
     if (!space || body.space !== space) return false;
     if (url.pathname === '/xrpc/com.atproto.space.putRecord') return body.repo === session.did && body.rkey === 'self'
       && body.collection === 'fm.plyr.next.jamState' && body.record?.$type === body.collection;
@@ -237,7 +239,10 @@ try {
   await guestPage.getByTestId('player-dock').getByRole('button', { name: 'Play', exact: true }).waitFor();
   await guestPage.getByRole('button', { name: 'leave jam', exact: true }).click();
   await hostQueue.getByRole('link', { name: /^your jam/ }).click();
+  step('the host leaving ends the jam, and its space goes');
+  const gone = hostPage.waitForResponse(response => response.url().endsWith('/xrpc/com.atproto.space.deleteSpace') && response.request().postDataJSON().space === space);
   await hostPage.getByRole('button', { name: 'leave jam', exact: true }).click();
+  assert.ok((await gone).ok(), 'the app could not delete the space of the jam it ended');
 } catch (error) {
   if (stage === 'decoding audio in the host browser') {
     const media = await hostClient.page.evaluate(() => window.testAudio.map(audio => ({

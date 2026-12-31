@@ -4,7 +4,9 @@
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { createJamCleanup } from '@plyr/next-core/jam-cleanup';
 	import { auth, restoreAuth, returningAccount } from '$lib/auth';
+	import { authConfig } from '$lib/auth-config';
 	import { player } from '$lib/player.svelte';
 	import { runSpeedLog } from '$lib/speed-log/switch';
 	import Icon from '$lib/ui/Icon.svelte';
@@ -166,11 +168,16 @@
 				}).catch(() => {});
 			}
 		});
+		// a jam you hosted takes its space with it when it's over
+		endedJams.account();
+		const stopEndedJams = auth.subscribe(() => endedJams.account());
 		const stop = player.mount();
 		const stopSpeedLog = runSpeedLog();
 		void restoreAuth();
-		return () => { cancelFocusRestore?.(); unsubscribe(); stop(); stopSpeedLog(); stopPrefs(); };
+		return () => { cancelFocusRestore?.(); unsubscribe(); stopEndedJams(); endedJams.stop(); stop(); stopSpeedLog(); stopPrefs(); };
 	});
+	const endedJams = createJamCleanup(authConfig).watch(auth.getAuth);
+	$effect(() => { endedJams.jam(player.jam); });
 	$effect(() => {
 		// Queue snapshots, rather than the media clock, trigger checkpoint writes.
 		player.snapshot.state;

@@ -27,6 +27,8 @@ export interface JamRecords {
   arrive(): void;
   /** `left` when the person chose to go; otherwise the record stays until it goes stale. */
   stop(left: boolean): Promise<void>;
+  /** The jam ended and its space goes, so nobody can read these any more: they go too. */
+  over(): Promise<void>;
 }
 
 /** A queue item's key names the record behind it: `{did}/{record key}`. */
@@ -95,6 +97,12 @@ export function jamRecords({ agent, did, space, newRkey, now = () => new Date() 
       stopped = true;
       clearInterval(timer);
       return left ? next(() => write('deleteRecord', { collection: member, rkey: 'self' })) : work;
+    },
+    over() {
+      stopped = true;
+      clearInterval(timer);
+      unwritten = [];
+      return next(() => write('clearRecords', {}));
     }
   };
 }

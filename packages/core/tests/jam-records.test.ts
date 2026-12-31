@@ -148,3 +148,14 @@ test('a jam from before records takes songs as it always did', async () => {
     assert.deepEqual([now()?.needs, writes], [undefined, []]);
   } finally { jam.close(); }
 });
+
+test('a jam that ends leaves nothing of anyone in its space, not even a song still on its way', async () => {
+  const { agent, writes } = pds();
+  const records = jamRecords({ agent, did: guest, space, newRkey: counter() });
+  records.arrive();
+  await settled();
+  const ending = records.over();
+  await ending;
+  assert.deepEqual(writes.map(({ method }) => method), ['putRecord', 'clearRecords']);
+  assert.deepEqual(writes[1].body, { space: `at:space/${host}/fm.plyr.next.jam/room`, repo: guest });
+});

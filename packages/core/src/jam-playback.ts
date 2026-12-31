@@ -332,6 +332,8 @@ export function createJamPlayback(options: JamPlaybackOptions) {
   async function goOn(host: string, key: string | undefined) {
     const over = session;
     target().pause();
+    void records?.over();
+    records = undefined;
     let ticket: { ticket: string; websocketUrl: string } | undefined;
     // anything but a no is tried again once this device is on its way there
     if (key) try { ticket = await options.admitTo(host, key); } catch (failure) { if (failure instanceof JamAccessDenied) key = undefined; }
