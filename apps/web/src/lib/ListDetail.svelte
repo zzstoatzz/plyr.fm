@@ -275,7 +275,8 @@
 	.danger { background: var(--danger); color: var(--bg); }
 	.sure { margin-top: 1rem; color: var(--muted); font-size: var(--t-14); }
 	.deleting { margin-top: 0.6rem; }
-	/* narrow, the list is under the cover: save and cancel stay in reach at the bottom instead */
+	/* narrow, the list is under the cover: save and cancel stay in reach at the bottom instead,
+	   on the left, as they float over the rows and everything to press in a row is on its right */
 	.bar { display: none; }
 	/* stacked, or in the narrow column: the controls fill the width, wrapping when they have to */
 	@container page (max-width: 44rem) or (min-width: 51rem) {
@@ -305,7 +306,7 @@
 	}
 	@container page (max-width: 50.99rem) {
 		.finish { display: none; }
-		.bar { position: sticky; bottom: calc(1rem + var(--bar-offset, 0px)); z-index: 3; display: flex; justify-content: flex-end; gap: 0.5rem; width: fit-content; margin: 1rem 0 0 auto; padding: 0.4rem; border: 1px solid var(--line); border-radius: 999px; background: light-dark(rgb(255 255 255 / 0.72), rgb(20 20 20 / 0.66)); backdrop-filter: blur(18px); box-shadow: 0 0.6rem 2rem rgb(0 0 0 / 0.14); }
+		.bar { position: sticky; bottom: calc(1rem + var(--bar-offset, 0px)); z-index: 3; display: flex; gap: 0.5rem; width: fit-content; margin: 1rem 0 0; padding: 0.4rem; border: 1px solid var(--line); border-radius: 999px; background: light-dark(rgb(255 255 255 / 0.72), rgb(20 20 20 / 0.66)); backdrop-filter: blur(18px); box-shadow: 0 0.6rem 2rem rgb(0 0 0 / 0.14); }
 		.bar :global(.cancel) { background: none; color: var(--muted); }
 	}
 	:global(.frame.hasPlayer) article { --bar-offset: var(--dock); }

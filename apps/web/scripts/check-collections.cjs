@@ -331,6 +331,8 @@ async function check(browser, accounts, width, scheme) {
     // a version of a track the playlist doesn't name is still that track
     assert.deepEqual(await order(), ['Alpha', 'Beta']);
     await capture('playlist-editor');
+    if (width === 390) assert.ok(await main.locator('.bar').evaluate(bar => [...document.querySelectorAll('.members .remove, .members .drag-handle')].every(node => node.getBoundingClientRect().left >= bar.getBoundingClientRect().right)),
+      'the floating save and cancel never cover a row\'s own controls');
     await dragOnto('Beta', 'Alpha');
     assert.deepEqual(await order(), ['Beta', 'Alpha'], 'a mouse drags the row itself');
     await dragOnto('Beta', 'Alpha', { handle: true });
