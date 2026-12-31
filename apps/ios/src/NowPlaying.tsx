@@ -294,7 +294,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
                   {wheelPreview !== undefined && duration > 0 && <View pointerEvents="none" style={[styles.ghost, { left: `${Math.min(100, wheelPreview / duration * 100)}%`, backgroundColor: theme.text }]} />}</View>}
                 <View testID="now-playing-time" style={styles.time}>
                   <Text style={[caption, styles.numeric]}>{clock(position)}</Text>
-                  {!error && chapterIndex >= 0 ? <ChapterWheel chapters={chapters} current={chapterIndex} seek={seek} onPreview={setWheelPreview} onActive={setWheelActive} guard={dismiss.protectSlider} blocks={wheelBlocks} outside={wheelOutside} />
+                  {!error && chapterIndex >= 0 ? <ChapterWheel chapters={chapters} current={chapterIndex} seek={seek} width={artwork} onPreview={setWheelPreview} onActive={setWheelActive} guard={dismiss.protectSlider} blocks={wheelBlocks} outside={wheelOutside} />
                     : <Text accessibilityLiveRegion="polite" style={[caption, styles.status]}>{error && !block ? 'couldn’t play this track' : player.preparing ? 'preparing…' : ''}</Text>}
                   <Text style={[caption, styles.numeric]}>{clock(duration)}</Text>
                 </View>
@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
   status: { flex: 1, textAlign: 'center' },
   block: { marginTop: 6, alignSelf: 'center', maxWidth: 360 },
   blockText: { textAlign: 'center' },
-  // Above the transport, so the chapter wheel opens over it.
+  // Above the transport, so the chapter pill opens over it.
   playhead: { zIndex: 2 },
   scrubber: { position: 'relative' },
   ghost: { position: 'absolute', bottom: 6, width: 2, height: 18, marginLeft: -1, borderRadius: 1, opacity: 0.75 },
