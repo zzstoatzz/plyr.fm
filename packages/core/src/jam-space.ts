@@ -5,7 +5,7 @@ import { createGatedAudio, type SpaceAudioSdk, type SpaceAudioTransport } from '
 import { didDocument, pdsEndpoint } from './identity.ts';
 import { spaceXrpcBody, spaceXrpcPath, toSpaceWire } from './space-address.ts';
 import { postCoordinator } from './coordinator-post.ts';
-import type { JamPeople } from './jam-connection.ts';
+import { JamEnded, type JamPeople } from './jam-connection.ts';
 import { canonicalId } from './record-ids.ts';
 import { entryOf, JAM_RECORDS, JAM_NEEDS, JAM_RECORDS_VERSION } from './jam-records.ts';
 import type { JamTrack } from './jam-connection.ts';
@@ -154,6 +154,7 @@ export function createJamSpace<Key extends { did(): string }, Value extends Reco
         body: JSON.stringify({ host, key, serviceToken: serviceBody.token, delegationToken: delegationBody.token, ...more?.() })
       });
       const body: unknown = await response.json();
+      if (response.status === 409 && body && typeof body === 'object' && 'error' in body && body.error === 'JamEnded') throw new JamEnded('moved' in body ? body.moved : undefined);
       if (response.status === 409) throw new JamNotStarted('the host hasn’t started this jam yet.');
       if (response.status === 403) throw new JamAccessDenied('your account cannot access this jam');
       if (!response.ok || !body || typeof body !== 'object') throw new PlainError('could not connect to this jam');

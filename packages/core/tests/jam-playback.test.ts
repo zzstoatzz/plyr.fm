@@ -52,7 +52,7 @@ test('a guest follows the room position and returns to solo playback on leave', 
     load: async () => true, loaded: async () => {},
     seek: async position => { seeks.push(position); }, play: () => {}, pause: () => {}, setQueue: () => {}, clear: () => {},
   };
-  const controller = createJamPlayback({
+  const controller = createJamPlayback({ admitTo: async () => ({ ticket: '', websocketUrl: 'ws://jam' }), ended() {},
     target: () => target, did: 'did:plc:guest', socket: () => socket,
     track: async () => track, changed: value => { snapshot = value; },
   });
@@ -88,7 +88,7 @@ test('closing during queue hydration discards the late result and permits a fres
     load: async () => true, loaded: async () => {}, seek: async () => {}, play: () => {}, pause: () => {},
     setQueue: () => { writes++; }, clear: () => {},
   };
-  const controller = createJamPlayback({
+  const controller = createJamPlayback({ admitTo: async () => ({ ticket: '', websocketUrl: 'ws://jam' }), ended() {},
     target: () => target, did: host, socket: () => admissions === 1 ? first : second,
     track: () => new Promise(resolve => { resolveOther = resolve; }), changed: () => { updates++; },
   });
@@ -132,7 +132,7 @@ test('a host seek keeps its preview until the local audio lands, not just until 
     seek: seconds => new Promise<void>(resolve => { land = () => { position = seconds; resolve(); }; }),
     play: () => {}, pause: () => {}, setQueue: () => {}, clear: () => {},
   };
-  const controller = createJamPlayback({
+  const controller = createJamPlayback({ admitTo: async () => ({ ticket: '', websocketUrl: 'ws://jam' }), ended() {},
     target: () => target, did: host, socket: () => socket,
     track: async () => track, changed: value => { snapshot = value; },
   });
@@ -167,7 +167,7 @@ test('play pressed in a paused jam whose connection is gone leaves the sound alo
     queue: [track], index: 0, current: track, ready: true, buffering: false, position: () => 23, playing: () => sounding,
     load: async () => true, loaded: async () => {}, seek: async () => {}, play: () => { sounding = true; }, pause: () => { sounding = false; }, setQueue: () => {}, clear: () => {},
   };
-  const controller = createJamPlayback({ target: () => target, did: host, socket: () => socket, track: async () => track, changed: value => { snapshot = value; } });
+  const controller = createJamPlayback({ admitTo: async () => ({ ticket: '', websocketUrl: 'ws://jam' }), ended() {}, target: () => target, did: host, socket: () => socket, track: async () => track, changed: value => { snapshot = value; } });
   const ref = jamTrack(track);
   assert.ok(ref);
   controller.join({ host, key: 'room', admit: async () => ({ ticket: 'ticket', websocketUrl: 'wss://fixture.test' }) });
@@ -191,7 +191,7 @@ test("a jam goes past a track that's gone: the host's player moves on, a guest w
       queue: [], index: 0, current: undefined, ready: true, buffering: false, position: () => 0, playing: () => false,
       load: async () => true, loaded: async () => {}, seek: async () => {}, play: () => {}, pause: () => {}, setQueue: tracks => { shown = tracks; }, clear: () => {},
     };
-    const controller = createJamPlayback({ target: () => target, did, socket: () => socket, changed: value => { snapshot = value; },
+    const controller = createJamPlayback({ admitTo: async () => ({ ticket: '', websocketUrl: 'ws://jam' }), ended() {}, target: () => target, did, socket: () => socket, changed: value => { snapshot = value; },
       track: async id => { if (id === gone.id) throw new ApiError(404, 'not found'); return { ...track, id, record: { ...track.record, uri: refs.find(ref => ref.id === id)!.uri } }; } });
     controller.join({ host, key: 'room', admit: async () => ({ ticket: 'ticket', websocketUrl: 'wss://fixture.test' }) });
     const tick = () => new Promise(resolve => setTimeout(resolve, 5));

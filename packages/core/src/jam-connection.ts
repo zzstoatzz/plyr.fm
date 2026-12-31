@@ -65,6 +65,11 @@ export type PlaybackIntent = JamIntent | PersonalQueueIntent;
 export type Pending = PlaybackIntent & { id: string; epoch: string; expectedRevision: number; occurrence: number; expectedOutput?: string | null };
 /** `people` are DIDs, and names the first 50 of `count`. `away` are those of them whose app isn't connected right now, like a phone that's asleep. */
 export interface JamPeople { people: string[]; count: number; away?: string[]; look?: JamLook }
+/** The jam is over for good: its host left it, or started another, whose key `moved` is. */
+export class JamEnded extends Error {
+  readonly moved: string | undefined;
+  constructor(moved: unknown) { super('this jam has ended.'); this.moved = typeof moved === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(moved) ? moved : undefined; }
+}
 /** The jam an account is in, on whichever of its devices, and who is there. */
 export interface AccountJam extends JamPeople { host: string; key: string }
 /** How many have their app connected, so could be hearing it now. */
@@ -159,6 +164,8 @@ export interface JamConnectionOptions {
   onPeople?: (people: JamPeople) => void;
   /** On an account's own connection: the jam it is in, on this device or another. Older coordinators never say. */
   onJam?: (jam: AccountJam | undefined) => void;
+  /** The jam is over and this connection with it; `moved` is the jam its host started instead. Older coordinators never say. */
+  onEnded?: (moved: string | undefined) => void;
   /** The socket's close code and reason, and whether it opened first; for diagnostics. */
   onClose?: (code: number, reason: string, opened: boolean) => void;
   onError: (message: string) => void;
@@ -250,6 +257,7 @@ export class JamConnection {
             if (names(people) && Number.isSafeInteger(count)) this.options.onPeople?.({ people, count: count as number, ...(names(away) ? { away } : {}), ...(look === 'faces' || look === 'marbles' ? { look } : {}) });
             return;
           }
+          if (message.type === 'ended') { this.end(new JamEnded(message.moved)); return; }
           if (message.type === 'jam') {
             const { jam } = message;
             if (jam === null) this.options.onJam?.(undefined);
@@ -298,6 +306,7 @@ export class JamConnection {
       socket.onclose = event => lost(event?.code ?? 0, event?.reason ?? '');
     } catch (failure) {
       if (this.closed || generation !== this.generation) return;
+      if (failure instanceof JamEnded) { this.end(failure); return; }
       this.options.onError(sayFailure(failure, 'could not connect to the jam. retrying…'));
       this.reconnectAttempt++;
       this.reconnectTimer = setTimeout(() => void this.connect(), Math.min(10_000, 500 * this.reconnectAttempt));
@@ -383,6 +392,11 @@ export class JamConnection {
     this.socket?.close();
     this.socket = undefined;
     this.options.onPhase('closed');
+  }
+
+  private end({ moved }: JamEnded) {
+    this.close();
+    this.options.onEnded?.(moved);
   }
 
   private now() { return this.readTime(); }
