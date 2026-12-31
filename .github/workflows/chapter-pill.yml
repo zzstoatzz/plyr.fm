@@ -14,7 +14,7 @@ env:
   EXPO_NO_TELEMETRY: 1
 jobs:
   try:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -22,6 +22,10 @@ jobs:
         include:
           - { name: probe, probe: '1', dark: '1', size: '', tests: test02Browse }
     steps:
+      - name: the newest Xcode 26
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
+          xcrun simctl list runtimes; echo "$X"
       - uses: actions/checkout@v4
       - name: get the app
         run: |
