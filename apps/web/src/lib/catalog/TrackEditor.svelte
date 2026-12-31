@@ -1,5 +1,6 @@
 <script lang="ts">
   import { sayFailure } from '@plyr/next-core/plain-error';
+  import { pathPart } from '@plyr/next-core/site-paths';
   import { audioAccept } from '$lib/media/accept';
   import TagInput from '$lib/publishing/TagInput.svelte';
   import ContentLabels from '$lib/publishing/ContentLabels.svelte';
@@ -88,7 +89,7 @@
   let deleteNotice = $state<HTMLDivElement>();
   $effect(() => { if (deleteNotice) { deleteNotice.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); deleteNotice.focus({ preventScroll: true }); } });
   let saved = $state<{ status: AwaitStatus }>();
-  const trackPath = $derived(`/track/${encodeURIComponent(id)}`);
+  const trackPath = $derived(`/track/${pathPart(id)}`);
   const close = $derived(trackPath);
   // an older track's page lives at its old number
   const aliases = $derived([`/track/${opened}`, ...(track?.legacy_id ? [`/track/${track.legacy_id}`] : [])]);
@@ -241,7 +242,7 @@
         return;
       }
       saved = { status };
-      const next = trackPathAfter(account.did!, track.record.rkey, from === 'only-you' ? `/track/${encodeURIComponent(trackIdFromUri(publicUri))}` : trackPath, to);
+      const next = trackPathAfter(account.did!, track.record.rkey, from === 'only-you' ? `/track/${pathPart(trackIdFromUri(publicUri))}` : trackPath, to);
       if (to === 'only-you' || status === 'indexed' || status === 'deleted' || status === 'absent') await leaveEditor(next, next === trackPath ? aliases : []);
     } catch (error) {
       if (!live && auth.getAuth().rpc === account.rpc) toast.error(sayFailure(error, 'could not update this track.'));
@@ -314,7 +315,7 @@
             {#if track}<TrackVersions uri={track.record.uri} title={track.metadata.title} cover={track.media.artwork?.url ?? undefined} {account} disabled={locked || conflict} onrestored={audioChanged} />{/if}
           {/if}
         </div>
-        {#if hidden && !account.privateEditing}<p class="subtle note">to change anything but who can listen, <a href={resolve(`/login?${new URLSearchParams({ return_to: `/edit-track/${encodeURIComponent(id)}` })}`)}>sign in again</a>.</p>{/if}
+        {#if hidden && !account.privateEditing}<p class="subtle note">to change anything but who can listen, <a href={resolve(`/login?${new URLSearchParams({ return_to: `/edit-track/${pathPart(id)}` })}`)}>sign in again</a>.</p>{/if}
         {#if artwork === null}<p class="subtle note">the cover will be removed when you save.</p>{/if}
         {#if audio}<p class="subtle note">the new audio uploads in the background and the track plays its current audio until it’s ready. title, likes and playlists stay. the audio it has now stays under versions, so you can put it back.</p>{/if}
       </div>

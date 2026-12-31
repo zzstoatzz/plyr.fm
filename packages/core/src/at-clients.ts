@@ -1,3 +1,5 @@
+import { pathPart } from './site-paths.ts';
+
 /** apps that can open an atproto profile. the backend validates the same values (preferences.zig; a core test keeps them in step). */
 export const AT_CLIENTS = [
 	{ value: 'bsky', label: 'bluesky', profile: 'https://bsky.app/profile/' },
@@ -22,5 +24,5 @@ export function atClient(value: string | undefined): AtClient {
 }
 
 export function profileUrl(handleOrDid: string, value: string | undefined): string {
-	return atClient(value).profile + encodeURIComponent(handleOrDid).replace(/%3A/gi, ':');
+	return atClient(value).profile + pathPart(handleOrDid);
 }

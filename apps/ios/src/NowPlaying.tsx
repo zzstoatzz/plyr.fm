@@ -35,6 +35,7 @@ import { artLeft, flightSteps, titleLeft } from '@plyr/next-core/motion/flight';
 import { CommentsView, CoverComments } from './TimedComments';
 import { CommentComposer } from './CommentComposer';
 import { listenBlock, signInLabel } from '@plyr/next-core/listen-blocked';
+import { jamRoomPath } from '@plyr/next-core/site-paths';
 import { useTrackComments } from './track-comments';
 import { useFreshTrack } from './fresh-tracks';
 import { NowPlayingMenu } from './NowPlayingMenu';
@@ -243,7 +244,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
           </Animated.View>
           </View>
           <SleepTimerChip track={track} />
-          {!player.live && (player.jam || !player.privatePlayback) && <View><PlayerControl icon={player.jam ? LiveJam : UsersPlus} label={player.jam ? 'Open jam' : 'Start a jam'} onPress={() => { if (player.jam) navigate(`/jam/${encodeURIComponent(`${player.jam.host}~${player.jam.key}`)}`); else setJamOpen(true); }} /></View>}
+          {!player.live && (player.jam || !player.privatePlayback) && <View><PlayerControl icon={player.jam ? LiveJam : UsersPlus} label={player.jam ? 'Open jam' : 'Start a jam'} onPress={() => { if (player.jam) navigate(jamRoomPath(player.jam.host, player.jam.key)); else setJamOpen(true); }} /></View>}
           {/* On a phone the menu gives its corner to the pause button once the header condenses. */}
           {compact ? <View>
             <Animated.View pointerEvents={condensed ? 'none' : 'auto'} aria-hidden={condensed} style={{ opacity: headerTitle }}><NowPlayingMenu track={track} /></Animated.View>

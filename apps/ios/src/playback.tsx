@@ -39,6 +39,7 @@ import { readyPlayback } from '@plyr/next-core/playback-ready';
 import { PickUp } from '@plyr/next-core/pick-up';
 import { streamUrl } from '@plyr/next-core/stream-url';
 import { canShuffle, queueChunks } from '@plyr/next-core/queue-state';
+import { jamRoomPath } from '@plyr/next-core/site-paths';
 import { PlaybackScope, type PlaybackSource } from './playback-context';
 
 const jamName = (jam: { host: string; key: string }) => jam.host + '~' + jam.key;
@@ -553,7 +554,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   /** In a jam this account can't add to yet: says what it needs, and the jam's page has the button for it. */
   function listensOnly() {
     const need = jam.needs();
-    if (need && jam.jam) toast.info(JAM_NEEDS[need].words, 6000, { label: 'open the jam', href: `/jam/${encodeURIComponent(`${jam.jam.host}~${jam.jam.key}`)}` });
+    if (need && jam.jam) toast.info(JAM_NEEDS[need].words, 6000, { label: 'open the jam', href: jamRoomPath(jam.jam.host, jam.jam.key) });
     return !!need;
   }
 

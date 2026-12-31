@@ -16,7 +16,7 @@ const catalog = tracks.slice(0, 3).map(track => ({
 async function run(browser, accounts, { delayedSolo = false, startFromQueue = false } = {}) {
   const host = 'sveltejamhost.test';
   const guest = 'sveltejamguest.test';
-  const roomOf = key => site + '/jam/' + encodeURIComponent(accounts[host].did + '~' + key);
+  const roomOf = key => site + '/jam/' + accounts[host].did + '~' + key;
   // the sheet names the jam; the first join says which
   let key;
   const sockets = new Set();

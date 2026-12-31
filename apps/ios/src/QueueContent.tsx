@@ -23,6 +23,7 @@ import { useFaces } from './account/faces';
 import { useAuth } from './auth';
 import { jamPeople } from '@plyr/next-core/jam-words';
 import { entryOf } from '@plyr/next-core/jam-records';
+import { jamRoomPath } from '@plyr/next-core/site-paths';
 import { PlayOnSheet, PlayingElsewhereBar } from './PlayOn';
 import { QueueReorder, type ScrollMetrics } from './QueueReorder';
 import { QueueStarters, QueueSuggestionStrips } from './QueueSuggestions';
@@ -75,7 +76,7 @@ export function QueueContent({ scrollRef, scrollMetrics, onDragging, returnTo = 
       {trackArtwork(player.current) ? <View pointerEvents="none" style={{ position: 'absolute', zIndex: -1, top: 0, left: -BLEED, right: -BLEED }}>
         <HeroBackdrop uri={trackArtwork(player.current)!} height={400} under="text" />
       </View> : null}
-      {jam && <Pressable accessibilityRole="button" accessibilityLabel={`Open ${jam.host === did ? 'your' : `${whose(jam.host)}’s`} jam`} onPress={() => router.push(`/jam/${encodeURIComponent(`${jam.host}~${jam.key}`)}`)}
+      {jam && <Pressable accessibilityRole="button" accessibilityLabel={`Open ${jam.host === did ? 'your' : `${whose(jam.host)}’s`} jam`} onPress={() => router.push(jamRoomPath(jam.host, jam.key))}
         style={({ pressed }) => [styles.jam, theme.large && stacked.row, { backgroundColor: `${theme.accent}2e`, opacity: pressed ? 0.7 : 1 }]}>
         <FaceStack people={here} away={jam.here?.away} size={36} most={5} />
         <View style={[{ flex: 1, minWidth: 0, gap: 2 }, theme.large && stacked.words]}>

@@ -3,6 +3,7 @@ import { sayFailure } from '@plyr/next-core/plain-error';
 import { JamAccessDenied, JamNotStarted } from '@plyr/next-core/jam-space';
 import { JamEnded, listening, type JamPeople } from '@plyr/next-core/jam-connection';
 import type { Track } from '@plyr/next-core/api';
+import { jamRoomPath } from '@plyr/next-core/site-paths';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Pressable, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -63,7 +64,7 @@ export default function JamRoom() {
   const allowed = auth.jamSpace && (auth.jamRecords || !NEW_JAMS_RECORD);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const path = `/jam/${encodeURIComponent(room ?? '')}`;
+  const path = jamRoomPath(host, key ?? '');
   const { here, now, over = false, uninvited, moved } = useDoor(host, key ?? '', !!key && !!auth.did && !!auth.jamSpace && !joined, mine);
   // a host has one jam: the link to an old one leads to it, and this page goes along when the host starts another
   const navigation = useNavigation();

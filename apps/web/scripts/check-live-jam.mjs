@@ -170,7 +170,7 @@ try {
 
   step('reading the copied link');
   const room = await hostPage.evaluate(() => navigator.clipboard.readText());
-  assert.equal(decodeURIComponent(room), `${app}/jam/${session.did}~${space.split('/').at(-1)}`);
+  assert.equal(room, `${app}/jam/${session.did}~${space.split('/').at(-1)}`);
   await sheet.getByRole('button', { name: 'Close your jam' }).click();
 
   step('opening the invite signed out');

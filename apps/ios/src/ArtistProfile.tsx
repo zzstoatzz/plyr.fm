@@ -7,6 +7,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { api } from './api-client';
 import { type Artist, type ListSummary, type Page, type Track } from '@plyr/next-core/api';
 import { profileSections, sectionPage, type ProfileSection } from '@plyr/next-core/catalog/profile-sections';
+import { pathPart } from '@plyr/next-core/site-paths';
 import { useAuth } from './auth';
 import { Action, Copy } from './controls';
 import { ListRows, Status, usePages, useResource, type Play } from './CatalogPieces';
@@ -101,7 +102,7 @@ function ArtistCatalog({ artist, onPlay }: { artist: Artist; onPlay: Play }) {
   return <>
     <ArtistHero artist={artist} tracks={tracks.data} metrics={blocked ? null : metrics.data ?? null} owner={auth.did === artist.did}
       onPlay={(track, queue) => onPlay(track, queue, name)}
-      onShare={() => void shareLink(`/u/${encodeURIComponent(artist.handle || artist.did)}`)}
+      onShare={() => void shareLink(`/u/${pathPart(artist.handle || artist.did)}`)}
       onMore={signedInOther ? () => setMenu('options') : undefined}
       footer={metrics.error ? <LoadFailed what="totals" retry={metrics.retry} /> : null} />
     {menu === 'options' && <Sheet title={name} close={() => setMenu(undefined)}>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import type { Artist, ListSummary, Track } from '@plyr/next-core/api';
+  import { pathPart } from '@plyr/next-core/site-paths';
   import { trackCover } from '@plyr/next-core/artwork';
   import { accessLabel } from '@plyr/next-core/access/label';
   import { catalogRevision, subscribeCatalogChanges } from '@plyr/next-core/catalog/changes';
@@ -55,7 +56,7 @@
 
   const label = (track: Track) => accessLabel(track, authConfig.AUDIO_SPACE_TYPE);
   const name = $derived(profile?.display_name || account.handle || 'your uploads');
-  const publicPath = $derived('/u/' + encodeURIComponent(account.handle || did));
+  const publicPath = $derived('/u/' + pathPart(account.handle || did));
   // private tracks come from your own PDS; wait for them so an all-private catalog never reads as empty
   const everything = $derived(tracks && privateSettled ? [...tracks, ...privateTracks] : undefined);
   const found = $derived(everything ? filterTracks(everything, { query, sort, access, album: album || undefined, tag: tag || undefined }, label).filter(track => !bare || !trackCover(track)) : []);

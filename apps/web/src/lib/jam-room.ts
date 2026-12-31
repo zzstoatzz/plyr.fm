@@ -9,6 +9,4 @@ export function parseJamRoom(slug: string) {
 	return isJamDid(host) && /^[a-zA-Z0-9_-]{1,64}$/.test(key ?? '') && extra === undefined ? { host, key } : undefined;
 }
 
-export function jamRoomPath(host: string, key: string) {
-	return '/jam/' + encodeURIComponent(host + '~' + key);
-}
+export { jamRoomPath } from '@plyr/next-core/site-paths';

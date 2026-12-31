@@ -62,6 +62,8 @@ export function slugify(text, maxLength = 100) {
 
 /** next keeps 64 graphemes of an over-long album name, so an old link's slug only starts with it */
 export const albumSlugMatches = (name, slug) => slugify(name) === slug || ([...new Intl.Segmenter().segment(name || '')].length === 64 && slug.startsWith(slugify(name)) && slugify(name) !== '');
+// the same as packages/core/src/site-paths.ts: a DID keeps its colons
+const pathPart = (value) => encodeURIComponent(value).replaceAll('%3A', ':');
 const decode = (segment) => { try { return decodeURIComponent(segment); } catch { return segment; } };
 
 /** pages whose picture is drawn when a link to them is read */
@@ -346,7 +348,7 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
       title: name,
       description: [short(artist.bio, 140), tracks ? `${plural(tracks, 'track')} on ${SITE_NAME}` : `listening on ${SITE_NAME}`].filter(Boolean).join(' · '),
       url: `${origin}/u/${artist.handle}`,
-      image: drawnPicture(origin, `/u/${encodeURIComponent(artist.did)}`),
+      image: drawnPicture(origin, `/u/${pathPart(artist.did)}`),
       imageAlt: name,
       picture: async () => {
         const theirs = tracks ? ((await api.artistTracks(artist.did))?.data ?? []).filter((track) => track.artist?.did === artist.did && track.media?.artwork?.url) : [];
@@ -458,12 +460,12 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
   }
 
   if (page.kind === 'jam') {
-    // host~key, as src/lib/jam-room.ts writes it. who is in the room, and what's playing, stays in the room
+    // host~key, as packages/core/src/site-paths.ts writes it. who is in the room, and what's playing, stays in the room
     const host = /^(did:(?:plc|web):[^/?#~\s]+)~[a-zA-Z0-9_-]{1,64}$/.exec(page.room)?.[1];
     const artist = host ? await api.artist(host) : null;
     if (!artist) return null;
     const started = url.searchParams.get('track');
-    const path = `/jam/${encodeURIComponent(page.room)}`, query = started ? `?track=${encodeURIComponent(started)}` : '';
+    const path = `/jam/${pathPart(page.room)}`, query = started ? `?track=${encodeURIComponent(started)}` : '';
     const image = drawnPicture(origin, path);
     return {
       type: 'website',
@@ -482,7 +484,7 @@ export async function preview(url, api, legacyPlaylists = LEGACY_PLAYLISTS) {
   if (page.kind === 'icon-pack') {
     const uri = `at://${page.did}/tech.waow.doodl.iconpack/${page.rkey}`, pack = await api.iconPack(uri);
     if (!pack) return null;
-    const path = `/icon-packs/${encodeURIComponent(page.did)}/${encodeURIComponent(page.rkey)}`;
+    const path = `/icon-packs/${pathPart(page.did)}/${pathPart(page.rkey)}`;
     return {
       type: 'website',
       title: pack.name,

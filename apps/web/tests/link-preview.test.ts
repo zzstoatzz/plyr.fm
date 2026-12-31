@@ -313,8 +313,11 @@ test('a jam link shows its host and an open seat, and nothing about the room', a
   const from = async (served: unknown) => preview(new URL(`https://plyr.fm/jam/${encodeURIComponent(room)}?track=1667`), served);
   const card = await from(api(host));
   assert.equal(card.title, "join Nick's jam");
+  // links sent before had %3A in them
+  assert.equal(card.url, 'https://plyr.fm/jam/did:plc:artist~3f2a?track=1667');
+  assert.deepEqual(JSON.parse(JSON.stringify(card)), JSON.parse(JSON.stringify(await preview(new URL(`https://plyr.fm/jam/${room}?track=1667`), api(host)))));
   assert.equal(card.description, 'listen along together on plyr.fm');
-  assert.equal(card.image.url, 'https://plyr.fm/og/jam/did%3Aplc%3Aartist~3f2a.jpg?track=1667');
+  assert.equal(card.image.url, 'https://plyr.fm/og/jam/did:plc:artist~3f2a.jpg?track=1667');
   const open = await card.picture();
   assert.equal(open.ground, 'https://images.plyr.fm/images/9029ce64709a5717.png');
   for (const one of closed) assert.equal((await (await from(api({ ...host, track: async () => one }))).picture()).ground, null);

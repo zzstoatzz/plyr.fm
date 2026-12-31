@@ -7,6 +7,7 @@ import { linkIsFor, whoCanJoin, type JamGuest } from '@plyr/next-core/jam-hostin
 import { NEW_JAMS_RECORD } from '@plyr/next-core/jam-records';
 import { sayFailure } from '@plyr/next-core/plain-error';
 import { resolveHandle } from '@plyr/next-core/auth-state';
+import { jamRoomPath } from '@plyr/next-core/site-paths';
 import { AccountPicker } from '../AccountPicker';
 import { useAppearance } from '../appearance';
 import { login, signInCancelled, useAuth } from '../auth';
@@ -66,7 +67,7 @@ export function JamPanel({ starting, setStarting, returnTo, navigate, left }: {
     const key = jam?.key ?? randomUUID();
     if (!jam) setStarting(key);
     void run(async () => {
-      setCopied(await copyLink(pathTo(auth.did!, key)));
+      setCopied(await copyLink(jamRoomPath(auth.did!, key)));
       try {
         if (!jam) await startJam(player, clock, key, who);
         else if (who.guest) await inviteToJam(key, who.guest);
@@ -125,7 +126,7 @@ export function JamPanel({ starting, setStarting, returnTo, navigate, left }: {
   </View>;
 
   const guest = !!jam && !hosting;
-  const path = pathTo(jam?.host ?? auth.did, jam?.key ?? starting);
+  const path = jamRoomPath(jam?.host ?? auth.did, jam?.key ?? starting);
   const shown = guest ? [{ did: jam.host, avatar: faces[jam.host]?.avatar }] : copied ? [] : picked ? [picked] : mine && !mine.open ? mine.guests.slice(0, 4) : [];
   return <View style={{ gap: 12 }}>
     <View style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -155,7 +156,6 @@ export function JamPanel({ starting, setStarting, returnTo, navigate, left }: {
   </View>;
 }
 
-const pathTo = (host: string, key: string) => `/jam/${encodeURIComponent(`${host}~${key}`)}`;
 const circle = { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' } as const;
 const rowStyle = { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 12 } as const;
 const quietButton = { minHeight: 44, justifyContent: 'center' } as const;

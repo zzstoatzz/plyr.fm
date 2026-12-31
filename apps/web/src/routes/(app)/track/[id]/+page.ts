@@ -1,3 +1,4 @@
+import { pathPart } from '@plyr/next-core/site-paths';
 import { redirect } from '@sveltejs/kit';
 import { canonicalId, type Track } from '@plyr/next-core/api';
 import { ownerTrackAddress } from '@plyr/next-core/track-access';
@@ -24,7 +25,7 @@ export const load: PageLoad = async ({ params, url }) => {
 		if (!hidden) throw failure;
 		return hidden;
 	}), "we couldn't find that track");
-	if (typeof track === 'string') redirect(307, `/track/${encodeURIComponent(track)}` + url.search);
+	if (typeof track === 'string') redirect(307, `/track/${pathPart(track)}` + url.search);
 	const legacyId = track.legacy_id;
 	if (legacyId && params.id !== String(legacyId)) {
 		moved = track;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { pathPart } from '@plyr/next-core/site-paths';
   import { page } from '$app/state';
   import { auth } from '$lib/auth';
   import EditorPanel from '$lib/catalog/EditorPanel.svelte';
@@ -27,7 +28,7 @@
         <TrackEditor {account} {id} {opened} {follow} />
       {/key}
     {:else}
-      <EditorPanel title="edit track" close={`/track/${encodeURIComponent(id)}`}>
+      <EditorPanel title="edit track" close={`/track/${pathPart(id)}`}>
         {#if account.ready}
           <SignInPrompt to="edit your track" replace />
         {:else}

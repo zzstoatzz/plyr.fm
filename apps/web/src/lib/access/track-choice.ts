@@ -1,3 +1,4 @@
+import { pathPart } from '@plyr/next-core/site-paths';
 import { PlainError } from '@plyr/next-core/plain-error';
 import { agentTrackMoves } from '@plyr/next-core/access/move-agent';
 import { listPolicies } from '@plyr/next-core/access/policy-read';
@@ -22,5 +23,5 @@ export function trackMoves(account: Account) {
 
 /** where a track is after a move: its public page, or its page in your private library */
 export function trackPathAfter(did: string, rkey: string, publicPath: string, audience: Audience): string {
-  return audience === 'only-you' ? `/track/${encodeURIComponent(`${did}|${rkey}`)}` : publicPath;
+  return audience === 'only-you' ? `/track/${pathPart(`${did}|${rkey}`)}` : publicPath;
 }

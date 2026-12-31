@@ -444,11 +444,14 @@ async function loginScreen(browser) {
     assert.equal(await input.getAttribute('aria-expanded'), 'false');
     assert.ok(await input.evaluate(element => parseFloat(getComputedStyle(element).fontSize) >= 16));
     await page.screenshot({ path: path.join(output, '390-login.png') });
-    const jam = '/jam/did%3Aplc%3Afixture~room';
-    await page.goto(origin + jam);
-    const join = page.getByRole('link', { name: 'sign in to join' });
-    await join.waitFor();
-    assert.equal(await join.getAttribute('href'), '/login?return_to=' + encodeURIComponent(jam + '?join=1'));
+    const jam = '/jam/did:plc:fixture~room';
+    // links sent before 12-31 have %3A in them, and lead to the same jam
+    for (const sent of ['/jam/did%3Aplc%3Afixture~room', jam]) {
+      await page.goto(origin + sent);
+      const join = page.getByRole('link', { name: 'sign in to join' });
+      await join.waitFor();
+      assert.equal(await join.getAttribute('href'), '/login?return_to=' + encodeURIComponent(jam + '?join=1'));
+    }
     await page.goto(origin + jam + '~invalid');
     await page.getByRole('alert').getByText("this jam link doesn't work. ask whoever sent it for a new one.").waitFor();
     assert.deepEqual(errors, []);
