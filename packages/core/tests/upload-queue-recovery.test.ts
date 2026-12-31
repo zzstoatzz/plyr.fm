@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import type { Auth } from '../src/auth-state.ts';
 import type { createPublicPds } from '../src/pds.ts';
-import type { RepoRpc } from '../src/publishing/repo-rpc.ts';
+import { RepoResponseError, type RepoRpc } from '../src/publishing/repo-rpc.ts';
 import type { CreateOperation } from '../src/publishing/create-operation.ts';
 import { UPLOAD_PART_BYTES, type UploadOperation, type UploadStatus } from '../src/publishing/upload-model.ts';
 import { createUploadQueue } from '../src/publishing/upload-queue.ts';
@@ -23,7 +23,12 @@ const operation: UploadOperation = {
   ...record, uploadId: 'fixture', name: 'fixture.mp3', sizeBytes: 1, contentType: 'audio/mpeg', fileType: 'mp3',
 };
 
-function fixture({ statusGate, reserve = async () => record, beforeSaveTransfer, beforeLoadTransfers, start }: {
+function fixture({ limit, refuse, uploadTrack, statusGate, reserve = async () => record, beforeSaveTransfer, beforeLoadTransfers, start }: {
+  /** what the PDS advertises */
+  limit?: number;
+  /** the PDS turns every file away for its size */
+  refuse?: boolean;
+  uploadTrack?: (onStep: (step: 'audio' | 'cover') => void) => Promise<never>;
   statusGate?: Promise<void>;
   reserve?: (kind: 'track', rkey?: string) => Promise<typeof record>;
   beforeSaveTransfer?: (operation: UploadOperation) => Promise<void>;
@@ -38,7 +43,8 @@ function fixture({ statusGate, reserve = async () => record, beforeSaveTransfer,
   let published = false;
   let saved: UploadOperation[] = [];
   const originals: string[] = [];
-  const rpc = { post: async (_method: string, { input, headers }: { input: ArrayBuffer; headers: Record<string, string> }) => {
+  const rpc = { get: async () => ({ ok: true, data: { blobUploadLimit: limit } }), post: async (_method: string, { input, headers }: { input: ArrayBuffer; headers: Record<string, string> }) => {
+    if (refuse) return { ok: false, status: 413, data: { error: 'InvalidRequest', message: 'blob is too large' } };
     originals.push(headers['content-type']);
     return { ok: true, data: { blob: { $type: 'blob', ref: { $link: 'bafkreioriginal' }, mimeType: headers['content-type'], size: input.byteLength } } };
   } };
@@ -50,7 +56,10 @@ function fixture({ statusGate, reserve = async () => record, beforeSaveTransfer,
   });
   const pds = {
     reserveCreate: reserve,
-    uploadTrack: async () => { throw new Error('host rejected the upload'); },
+    uploadTrack: async (_input: unknown, _reserved: unknown, _draft: unknown, onStep: (step: 'audio' | 'cover') => void) => {
+      if (uploadTrack) return uploadTrack(onStep);
+      throw new Error('host rejected the upload');
+    },
     prepareTrackRecord: async () => record.record,
     pendingCreates: async () => saved.length ? [record] : [],
     recoverCreate: async () => ({ state: 'different' }),
@@ -149,6 +158,43 @@ test('a processed upload keeps its original on the artist\'s PDS beside the play
   await h.model.add({ file: large, artist: 'fixture', title: 'Long' });
   await setImmediate();
   assert.ok(held && !Object.hasOwn(held.record, 'audioBlob'));
+});
+
+const tooBig = () => new RepoResponseError({ ok: false, status: 413, data: { error: 'InvalidRequest' } });
+const sized = (name: string, type: string, size: number) => ({ name, type, size, arrayBuffer: async () => new ArrayBuffer(1) });
+
+test('a file over what the PDS takes goes to plyr.fm storage without being offered to the PDS', async () => {
+  for (const file of [sized('fixture.wav', 'audio/wav', 11), sized('fixture.mp3', 'audio/mpeg', 11)]) {
+    let held: UploadOperation | undefined;
+    const f = fixture({ limit: 10, beforeSaveTransfer: async value => { held = value; } });
+    f.confirm();
+    await f.model.add({ file, artist: 'fixture', title: 'Take' });
+    await setImmediate();
+    assert.equal(f.model.snapshot()[0].phase, 'done');
+    assert.ok(held && !Object.hasOwn(held.record, 'audioBlob'));
+    assert.deepEqual(f.originals, []);
+  }
+});
+
+test('a PDS that turns a file away for its size sends it to plyr.fm storage', async () => {
+  for (const file of [sized('fixture.wav', 'audio/wav', 1), sized('fixture.mp3', 'audio/mpeg', 1)]) {
+    let held: UploadOperation | undefined;
+    const f = fixture({ refuse: true, uploadTrack: async onStep => { onStep('audio'); throw tooBig(); }, beforeSaveTransfer: async value => { held = value; } });
+    f.confirm();
+    await f.model.add({ file, artist: 'fixture', title: 'Take' });
+    await setImmediate();
+    assert.equal(f.model.snapshot()[0].phase, 'done');
+    assert.ok(held && !Object.hasOwn(held.record, 'audioBlob'));
+  }
+});
+
+test('a cover the PDS turns away, or a closed track, never moves the audio to plyr.fm storage', async () => {
+  for (const [step, waysIn] of [['cover', undefined], ['audio', [{}]]] as const) {
+    const f = fixture({ uploadTrack: async onStep => { onStep(step); throw tooBig(); }, beforeSaveTransfer: async () => { throw new Error('went to storage'); } });
+    await f.model.add({ file: sized('fixture.mp3', 'audio/mpeg', 1), artist: 'fixture', title: 'Take', ...(waysIn ? { waysIn } : {}) } as unknown as Parameters<typeof f.model.add>[0]);
+    await setImmediate();
+    assert.equal(f.model.snapshot()[0].error, 'this file is too big for your PDS');
+  }
 });
 
 test('a worker rejection after handoff leaves transfer recovery without a second edit path', async () => {

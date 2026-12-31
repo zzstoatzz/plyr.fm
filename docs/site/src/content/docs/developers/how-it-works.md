@@ -35,7 +35,7 @@ sequenceDiagram
   index->>index: check the audio matches, then list it
 ```
 
-the original goes to your PDS when it's 100 MB or less, and plyr.fm keeps a copy so
+the original goes to your PDS when it's 100 MB or less and your PDS takes it, and plyr.fm keeps a copy so
 it can stream it. a bigger file is kept by plyr.fm, and your record links to it.
 
 ## who can listen

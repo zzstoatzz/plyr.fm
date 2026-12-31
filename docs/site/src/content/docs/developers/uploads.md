@@ -13,6 +13,10 @@ the plyr.fm app's own upload code is the reference:
 [`packages/core/src/publishing`](https://tangled.org/plyr.fm/plyr.fm/tree/main/packages/core/src/publishing)
 (`upload-queue.ts` runs the steps below, `upload-transport.ts` talks to storage).
 
+in python, or from a shell, `plyrfm` already does all of this, flac included:
+`uvx plyrfm tracks upload song.flac "title"`. see
+[python and the command line](/developers/python/).
+
 ## sign in
 
 ask for plyr.fm's permission set in your OAuth scope:
@@ -48,7 +52,8 @@ storage answers `403` with `{"error":"TermsRequired"}`.
 | wav, flac, aiff, ogg, webm, over 100 MB | plyr.fm storage, which keeps the original and makes the mp3 |
 
 100 MB here is 104,857,600 bytes, the most the track lexicon allows in
-`audioBlob`. some PDSes take less.
+`audioBlob`. some PDSes take less: `blobUploadLimit` in
+`com.atproto.server.describeServer` says how much. past that, use storage.
 
 storage takes files up to 1,536 MiB (1,610,612,736 bytes). a long DJ set
 recording almost always goes through storage.

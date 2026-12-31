@@ -7,14 +7,13 @@
 
 	let sheet: Sheet;
 	let did = $state(auth.getAuth().did);
-	let adding = $state(false);
+	let starting = $state('');
 	onMount(() => auth.subscribe(() => { did = auth.getAuth().did; }));
-	/** `inviting`: straight to letting someone in */
-	export function show(inviting = false) { adding = inviting; sheet.show(); }
+	export function show() { sheet.show(); }
 </script>
 
-<Sheet bind:this={sheet} title={!player.jam ? 'start a jam' : adding ? 'invite someone' : player.jam.host === did ? 'your jam' : 'you’re in a jam'}>
-	<div class="body"><JamPanel bind:adding left={() => sheet.close()} /></div>
+<Sheet bind:this={sheet} title={!player.jam ? starting ? 'your jam' : 'start a jam' : player.jam.host === did ? 'your jam' : 'you’re in a jam'}>
+	<div class="body"><JamPanel bind:starting left={() => sheet.close()} /></div>
 </Sheet>
 
 <style>

@@ -46,7 +46,8 @@
 	/* their own colors, spilling onto the page */
 	.glow { position: absolute; top: calc(var(--size) * 0.07); filter: blur(calc(var(--size) * 0.12)) saturate(1.5); opacity: 0.55; }
 	/* their app isn't connected, like a phone that's asleep */
-	.away :is(.face, .glow) { filter: saturate(0.25); opacity: 0.45; box-shadow: none; }
+	.away .face { filter: saturate(0.25); opacity: 0.45; box-shadow: none; }
+	.away .glow { display: none; }
 	.letter { place-self: center; color: #fff; font-weight: 700; line-height: 1; }
 	.rest { place-content: center; background: var(--raised); color: var(--text); font-weight: 700; }
 	.name { position: relative; display: flex; align-items: baseline; justify-content: center; gap: 0.35rem; max-width: 100%; height: 1.9rem; padding-top: 0.5rem; font-size: var(--t-14); font-weight: 650; line-height: 1.2; }

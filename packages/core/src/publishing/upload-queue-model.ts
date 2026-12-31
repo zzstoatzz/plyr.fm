@@ -2,6 +2,7 @@ import { UploadRequestError } from './upload-transport.ts';
 import { noAnswer, PlainError } from '../plain-error.ts';
 import type { MediaFile } from './private-music.ts';
 import { AUDIO_CONTAINERS, audioRoute, containerFromContentType, containerFromFileType, type AudioContainer, type AudioFormat } from '../audio-format.ts';
+import { limitLabel } from './pds-limit.ts';
 import { MAX_AUDIO_BYTES } from './track-audio.ts';
 import { claimedContainer, MAX_SERVICE_AUDIO_BYTES, PUBLIC_AUDIO_FORMATS, type UploadProcessing, type UploadStatus } from './upload-model.ts';
 const MP3_BYTES_PER_SECOND = 40_000;
@@ -42,20 +43,21 @@ export function outputBudget(sizeBytes: number, container: AudioContainer, durat
  * Where the bytes go, decided by what they are (`format`, sniffed): audio every browser plays as it
  * is goes to the account's PDS while it fits a blob, and the rest gets an MP3 playback copy through
  * plyr.fm storage, the original kept. `format` is undefined when the bytes are no audio at all.
+ * `limit` is the most this account's PDS takes (`pdsAudioLimit`).
  */
-export function uploadRoute(file: { size: number }, format: AudioFormat | undefined, duration?: number, closed = false): UploadRoute {
+export function uploadRoute(file: { size: number }, format: AudioFormat | undefined, duration?: number, closed = false, limit = MAX_AUDIO_BYTES): UploadRoute {
   if (!Number.isSafeInteger(file.size) || file.size <= 0) throw new PlainError('choose a nonempty audio file.');
   if (file.size > MAX_SERVICE_AUDIO_BYTES) throw new PlainError('audio files are limited to 1.5 GiB.');
   if (!format) throw new PlainError(`this file isn't audio plyr.fm can read. choose an ${PUBLIC_AUDIO_FORMATS} file.`);
   // closed audio lives in a space on the artist's PDS, never in plyr storage, so it goes as is
   if (closed) {
-    if (file.size > MAX_AUDIO_BYTES) throw new PlainError('closed tracks can be up to 100 MB for now.');
+    if (file.size > limit) throw new PlainError(`closed tracks can be up to ${limitLabel(limit)} for now.`);
     return { kind: 'pds' };
   }
   if (audioRoute(format) === 'process') {
     return { kind: 'service', processing: { recipe: 'mp3-320k-44100-v1', outputBudget: outputBudget(file.size, format.container, duration) } };
   }
-  return file.size > MAX_AUDIO_BYTES ? { kind: 'service' } : { kind: 'pds' };
+  return file.size > limit ? { kind: 'service' } : { kind: 'pds' };
 }
 
 /**
@@ -63,19 +65,19 @@ export function uploadRoute(file: { size: number }, format: AudioFormat | undefi
  * are read, so a form can say so up front. An M4A is assumed to be AAC; the queue, which reads the
  * bytes, has the last word and asks for storage when an ALAC one turns out to need it.
  */
-export function needsPlyrStorage(file: { name: string; type?: string; size: number }, closed = false) {
-  if (closed) return file.size > MAX_AUDIO_BYTES;
+export function needsPlyrStorage(file: { name: string; type?: string; size: number }, closed = false, limit = MAX_AUDIO_BYTES) {
+  if (closed) return file.size > limit;
   const container = containerFromFileType(file.name.includes('.') ? file.name.split('.').pop() : undefined) ?? containerFromContentType(file.type);
-  return (container !== undefined && AUDIO_CONTAINERS[container].rule === 'process') || file.size > MAX_AUDIO_BYTES;
+  return (container !== undefined && AUDIO_CONTAINERS[container].rule === 'process') || file.size > limit;
 }
 
 /**
- * Whether an open upload's original can live on the artist's PDS. It can up to the track lexicon's
- * `audioBlob` limit; plyr.fm storage then only adds the playable mp3. Past it, plyr.fm holds the
+ * Whether an open upload's original can live on the artist's PDS. It can up to `limit`
+ * (`pdsAudioLimit`); plyr.fm storage then only adds the playable mp3. Past it, plyr.fm holds the
  * only copy, which is what the artist is asked to agree to.
  */
-export function originalOnPds(file: { size: number }) {
-  return file.size <= MAX_AUDIO_BYTES;
+export function originalOnPds(file: { size: number }, limit = MAX_AUDIO_BYTES) {
+  return file.size <= limit;
 }
 
 /** One processing poll step: keep waiting, publish, or stop with the reason. */

@@ -14,6 +14,7 @@ import { blockedSet } from './blocked-accounts';
 import type { createJamPlayback, ActiveJam } from '@plyr/next-core/jam-playback';
 import type { JamIntent, JamLook } from '@plyr/next-core/jam-connection';
 import { jamAddedWords } from '@plyr/next-core/jam-words';
+import { PickUp } from '@plyr/next-core/pick-up';
 import { PlayOutbox } from '@plyr/next-core/play-outbox';
 import { playMetrics } from '@plyr/next-core/play-metrics';
 import { artistName } from '@plyr/next-core/artist-name';
@@ -157,13 +158,17 @@ class Player {
 	#listening = new ListeningSession();
 	#token = 0;
 	#outbox: PlayOutbox | undefined;
+	#pickUp = new PickUp();
+	/** where a song whose audio broke off goes on from */
+	#broken: { source: AbortController; seconds: number } | undefined;
 	#stop: (() => void) | undefined;
 	#model = createPersonalPlayback({
 		target: (): PersonalPlaybackTarget => ({
 			current: this.current,
 			ready: !!this.#audio && !!this.#mediaTrack && this.#audio.readyState >= 1,
-			position: () => this.#audio?.currentTime ?? 0,
-			playing: () => !!this.#audio && !this.#audio.paused,
+			// a song waiting for its connection still counts as playing, at the place it broke off
+			position: () => this.#pickUp.active && this.#broken ? this.#broken.seconds : this.#audio?.currentTime ?? 0,
+			playing: () => this.#pickUp.active || !!this.#audio && !this.#audio.paused,
 			load: (tracks, index) => this.#takePrepared(tracks[index]) ? Promise.resolve(true) : this.#load(tracks, index),
 			visit: (track, seconds) => this.#visit(track, seconds),
 			endVisit: () => { if (this.#visiting) this.#backToQueue(false); },
@@ -238,7 +243,7 @@ class Player {
 		const unregisterLogin = embedded ? undefined : registerQueueLogin(this.#model.prepareLogin);
 		if (!embedded) changeAccount();
 		const progress = () => this.#model.checkpoint();
-		const retry = () => this.#outbox?.retry();
+		const retry = () => { this.#outbox?.retry(); this.#pickUp.now(); };
 		const sync = embedded ? undefined : setInterval(this.#model.tick, 5_000);
 		const clock = embedded ? undefined : setInterval(() => {
 			if (this.#model.hasRemoteClock()) this.time = this.#model.position();
@@ -839,7 +844,7 @@ class Player {
 	#observe() {
 		const audio = this.#audio;
 		if (!audio) return;
-		if (!this.#prepared) {
+		if (!this.#prepared && !this.#pickUp.active) {
 			// on its way to a new place, WebKit can still say the old one
 			if (!this.#early && !audio.seeking) this.time = audio.currentTime;
 			this.length = Number.isFinite(audio.duration) ? audio.duration : 0;
@@ -872,7 +877,7 @@ class Player {
 		for (const event of ['timeupdate', 'durationchange', 'play', 'pause', 'playing', 'waiting', 'ended']) {
 			audio.addEventListener(event, observe);
 		}
-		audio.addEventListener('playing', () => { tracePlayback('started'); this.#liveReconnects = 0; this.#seekToStart(); this.#wantsPlay = false; this.loading = false; this.error = undefined; this.#updateMediaStatus(); });
+		audio.addEventListener('playing', () => { tracePlayback('started'); this.#liveReconnects = 0; this.#seekToStart(); this.#wantsPlay = false; this.#broken = undefined; this.loading = false; this.error = undefined; this.#updateMediaStatus(); });
 		audio.addEventListener('play', () => { audio.preload = 'auto'; this.#sounding = !audio.paused; });
 		audio.addEventListener('pause', () => {
 			audio.preload = 'metadata';
@@ -885,7 +890,7 @@ class Player {
 		audio.addEventListener('loadedmetadata', () => { if (!this.#prepared && !this.liveStation) tracePlayback('media ready'); });
 		audio.addEventListener('timeupdate', () => this.#setMediaPosition(audio));
 		audio.addEventListener('seeked', () => { this.#listening.settle(this.#token); this.#setMediaPosition(audio); });
-		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (this.#prepared) { this.#pause(); return; } void this.#broke(audio); });
+		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (this.#prepared) { this.#pause(); return; } if (!this.#pickUp.active) void this.#broke(audio); });
 		audio.addEventListener('ended', () => {
 			if (this.liveStation) { if (!(this.#liveBroadcast && this.#reconnectBroadcast())) this.loading = this.liveListening; return; }
 			if (this.jam) { this.#jam?.ended(); return; }
@@ -907,10 +912,40 @@ class Player {
 		tracePlayback('load failed', { error: audio.error?.code });
 		if (wanted && this.#lengthKnown() && !this.localMode && !this.#embedded && !this.jam && !this.liveStation) {
 			this.loading = true;
+			if (source && audio.currentTime > 0 && /^https?:/.test(audio.currentSrc)) return this.#goOnWith(audio, source);
 			if (await this.#model.brokeOff(audio.currentTime) || source !== this.#audioSource) return;
 			this.loading = false;
 		}
 		this.error = 'could not load this audio';
+	}
+
+	/** The connection dropped partway through a song: once the audio can be had again, it goes on from where it broke off. */
+	async #goOnWith(audio: HTMLAudioElement, source: AbortController) {
+		const track = this.#mediaTrack;
+		if (!track) return;
+		const broken = this.#broken = { source, seconds: audio.currentTime };
+		const here = () => source === this.#audioSource && !source.signal.aborted && !this.jam && !this.liveStation;
+		this.#wantsPlay = true;
+		tracePlayback('broke off', { position: broken.seconds });
+		// asked beside the tries: with the connection gone the answer can take half a minute
+		void this.#model.brokeOff(broken.seconds).then(followed => { if (followed && this.#broken === broken) this.#pickUp.stop(); });
+		await this.#pickUp.start(track.id, broken.seconds, {
+			wanted: () => here() && this.#wantsPlay,
+			waiting: () => { if (here()) { this.loading = true; this.time = broken.seconds; } },
+			load: async () => {
+				this.#listening.discontinue(this.#token);
+				audio.load();
+				const loaded = await this.#ready().then(() => true, () => false);
+				return !here() ? 'superseded' : loaded ? 'ready' : 'failed';
+			},
+			resume: async () => {
+				tracePlayback('picked up', { position: broken.seconds });
+				audio.currentTime = broken.seconds;
+				this.#playMedia();
+			},
+			giveUp: () => { if (here()) { this.#wantsPlay = false; this.loading = false; this.error = 'could not load this audio'; } },
+			dropped: () => { if (here()) this.loading = false; }
+		});
 	}
 
 	#repeatTrack() {
@@ -1039,6 +1074,7 @@ class Player {
 	#sounding = false;
 	#pause() {
 		this.#sounding = false;
+		this.#pickUp.stop();
 		this.#audio?.pause();
 	}
 
@@ -1058,7 +1094,7 @@ class Player {
 		const audio = this.#audio;
 		if (!audio?.src || !this.#mediaTrack) return;
 		if (audio.error) { // a failed element refuses every play until its source is loaded again
-			const at = audio.currentTime;
+			const at = this.#broken && this.#broken.source === this.#audioSource ? this.#broken.seconds : audio.currentTime;
 			audio.load();
 			audio.currentTime = at;
 			this.loading = true;
@@ -1092,6 +1128,7 @@ class Player {
 	#early: { position: number } | undefined;
 	#setPosition(position: number, ready = this.#lengthKnown()) {
 		if (!this.#audio?.src) return;
+		if (this.#pickUp.active && this.#broken) { this.#broken.seconds = this.time = position; return; } // it goes on from there
 		const early = this.#early = ready ? undefined : { position };
 		if (early) void this.#ready().then(() => { if (this.#early === early) this.#setPosition(position, true); }, () => { if (this.#early === early) this.#early = undefined; });
 		else if (Math.abs(this.#audio.currentTime - position) > 0.001) {

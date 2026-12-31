@@ -15,9 +15,9 @@ async function hostSpace(key: string) {
 	return { room: { host: did, key }, agent, space, joinJam, check };
 }
 
-/** Turns what's playing, queue and position included, into a jam. */
-export async function startJam({ open, guest }: { open?: boolean; guest?: JamGuest }) {
-	const { room, agent, space, joinJam, check } = await hostSpace(crypto.randomUUID());
+/** Turns what's playing, queue and position included, into a jam. The caller picks its key, so the link is known before there's a jam. */
+export async function startJam(key: string, { open, guest }: { open?: boolean; guest?: JamGuest }) {
+	const { room, agent, space, joinJam, check } = await hostSpace(key);
 	const capture = () => player.current && player.canEditPublicQueue ? initialJam(player.current, {
 		tracks: player.queue, index: player.index, duration: player.length || player.duration, position: player.position, playing: player.playing
 	}) : null;

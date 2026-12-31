@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { APP_STORE_URL, MAC_APP_URL } from '$lib/app-store';
+	import { APP_STORE_URL, LINUX_APP_URL, MAC_APP_URL } from '$lib/app-store';
 	import { deviceOf } from '$lib/device';
 	import Icon, { type IconName } from '$lib/ui/Icon.svelte';
 	import PageTitle from '$lib/ui/PageTitle.svelte';
@@ -15,7 +15,7 @@
 
 <PageTitle name="get the app" />
 <svelte:head>
-	<meta name="description" content="plyr.fm for iPhone, Mac and the web. Windows, Linux and Android are coming soon." />
+	<meta name="description" content="plyr.fm for iPhone, Mac, Linux and the web. Windows and Android are coming soon." />
 </svelte:head>
 
 {#snippet row(name: string, icon: IconName, note: string, href?: string, action?: string, actionIcon?: IconName)}
@@ -44,6 +44,9 @@
 				{:else if here === 'mac'}
 					<a class="hero-pill primary" href={MAC_APP_URL}><Icon name="mac" size={26} own />download for Mac</a>
 					<p class="note">needs macOS 14.5 or newer</p>
+				{:else if here === 'linux'}
+					<a class="hero-pill primary" href={LINUX_APP_URL}><Icon name="linux" size={26} own />download for Linux</a>
+					<p class="note">an AppImage for 64-bit Intel and AMD. allow it to run as a program, then open it.</p>
 				{:else if here === 'iphone'}
 					<!-- Apple's own artwork, unaltered: at least 40px tall, with a quarter of its height kept clear around it -->
 					<a class="badge" href={APP_STORE_URL} target="_blank" rel="noopener"><img src="/app-store-badge.svg" alt="Download on the App Store" width="168" height="56" /></a>
@@ -61,7 +64,7 @@
 				{#if here !== 'mac'}{@render row('Mac', 'mac', 'macOS 14.5 or newer', MAC_APP_URL, 'download', 'download')}{/if}
 				{#if unknown}
 					{@render row('Windows', 'windows', 'coming soon')}
-					{@render row('Linux', 'linux', 'coming soon')}
+					{@render row('Linux', 'linux', '64-bit Intel and AMD', LINUX_APP_URL, 'download', 'download')}
 				{/if}
 				{@render row('iPhone', 'phone', 'on the App Store', APP_STORE_URL, 'open', 'external')}
 				{#if unknown}{@render row('Android', 'android', 'coming soon')}{/if}
@@ -79,7 +82,8 @@
 	header p { max-width: 21rem; color: var(--muted); text-wrap: balance; }
 	.icon { width: 7rem; height: 7rem; margin-bottom: 0.6rem; border: 1px solid var(--line); border-radius: 22.5%; }
 	.yours { display: grid; justify-items: center; gap: 0.75rem; margin-top: 1.25rem; }
-	.yours .hero-pill { gap: 0.65rem; height: 3.75rem; padding: 0 2rem; font-size: var(--t-17-6); }
+	/* at the largest text on a small screen the words go onto a second line */
+	.yours .hero-pill { gap: 0.65rem; max-width: 100%; height: auto; min-height: 3.75rem; padding: 0.5rem clamp(1.25rem, 8vw, 2rem); font-size: var(--t-17-6); white-space: normal; }
 	.badge img { width: auto; height: 3.5rem; }
 	ul { margin: 0; padding: 0; list-style: none; border-block: 1px solid var(--line); }
 	li { display: flex; align-items: center; gap: 1rem; min-height: 4.25rem; padding: 0.65rem 0.25rem; }

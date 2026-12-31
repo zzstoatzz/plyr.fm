@@ -21,6 +21,7 @@
   import type { CreateOperation } from '@plyr/next-core/publishing/create-operation';
   import type { UploadOperation } from '@plyr/next-core/publishing/upload-model';
   import { draftInRecovery, type QueuedUploadDraft } from '@plyr/next-core/publishing/queued-upload-draft';
+  import { limitLabel, pdsAudioLimit } from '@plyr/next-core/publishing/pds-limit';
   import { needsPlyrStorage, originalOnPds, uploadInProgress } from '@plyr/next-core/publishing/upload-queue-model';
   import { normalizeTrackTags } from '@plyr/next-core/publishing/track-tags';
   import { creditName } from '@plyr/next-core/publishing/credit-name';
@@ -113,12 +114,15 @@
   let draftsToRecover = $derived(drafts.filter(draft => !draftInRecovery(draft, pending, transfers) && !jobs.some(job => job.id === draft.id && !(draft.reservedRkey && job.phase === 'failed'))));
   let creationsToRecover = $derived(pending.filter(operation => !active.rkeys.has(operation.rkey) && !transfers.some(transfer => transfer.rkey === operation.rkey)));
   let creationBlocksUpload = $derived(creationsToRecover.some(operation => !operation.archived));
-  let service = $derived(!!audio && needsPlyrStorage(audio, access.closed));
+  // what this account's PDS takes, asked once a file is picked
+  let pdsLimit = $state(MAX_AUDIO_BYTES);
+  $effect(() => { if (audio && account.rpc) void pdsAudioLimit(account.rpc).then(limit => { pdsLimit = limit; }); });
+  let service = $derived(!!audio && needsPlyrStorage(audio, access.closed, pdsLimit));
   // asked only when plyr.fm would hold the sole copy
-  let soleCopy = $derived(service && !!audio && !originalOnPds(audio));
+  let soleCopy = $derived(service && !!audio && !originalOnPds(audio, pdsLimit));
   let privateTrack = $derived(onlyYou(access));
   let summary = $derived(accessSummary(access));
-  let tooLargeClosed = $derived(access.closed && !!audio && audio.size > MAX_AUDIO_BYTES);
+  let tooLargeClosed = $derived(access.closed && !!audio && audio.size > pdsLimit);
   const signInAgain = '/login?return_to=%2Fupload';
   // a closed track needs this session to be allowed to close music and write who can listen
   let accessSignIn = $derived(!access.closed ? '' : privateTrack ? (account.privatePublishing ? '' : signInAgain) : (account.closing && account.policyEditing ? '' : signInAgain));
@@ -536,7 +540,7 @@
           {#if imageBusy && coverPreview}<p class="note" role="status">preparing your cover…</p>{/if}
           {#if coverProblem}<p class="problem" role="alert">{coverProblem}</p>{/if}
           {#if audioProblem}<p class="problem" role="alert">{audioProblem}</p>{/if}
-          {#if tooLargeClosed}<p class="problem" role="alert">closed tracks can be up to 100 MB for now. choose a smaller file or make it open.</p>{/if}
+          {#if tooLargeClosed}<p class="problem" role="alert">closed tracks can be up to {limitLabel(pdsLimit)} for now. choose a smaller file or make it open.</p>{/if}
           {#if soleCopy}<p class="note held"><Icon name="info" size={15} />too big for your account, so plyr.fm will hold this one for you.</p>{/if}
           {#if service && !account.uploadStorage}<p class="problem">sign in again to finish this upload. what you typed stays here. <a href="/login?return_to=%2Fupload">sign in again</a></p>{/if}
         </div>

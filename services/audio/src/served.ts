@@ -29,7 +29,7 @@ const OLD_IMAGE = /^old-images\/[0-9a-zA-Z_-]{1,64}$/;
 // at the bucket's root or in its folder, the picture or its small copy; resized ones are made from these
 const OLD_IMAGE_ADDRESS = /^\/(?:images\/)?([0-9a-zA-Z_-]{1,70})\.[0-9a-zA-Z]{2,5}$/;
 // the desktop app's installer and its updates, kept beside the first plyr.fm's pictures: nobody's file, always open
-const DESKTOP_APP = /^\/desktop\/\d+\.\d+\.\d+\/plyr\.fm\.(?:dmg|app\.tar\.gz)$/;
+const DESKTOP_APP = /^\/desktop\/\d+\.\d+\.\d+\/plyr\.fm\.(?:dmg|app\.tar\.gz|AppImage)$/;
 const DECISION = /^\/v1\/served(\/.+)$/;
 const marker = (file: string) => `served/${file}`;
 

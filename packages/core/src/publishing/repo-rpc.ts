@@ -8,6 +8,7 @@ type RepoFailure = { ok: false; status: number; data: { error: string; message?:
 type RepoResponse<T = unknown> = { ok: true; data: T } | RepoFailure;
 
 export interface RepoRpc {
+  get(method: 'com.atproto.server.describeServer', options: { params: Record<string, never> }): Promise<RepoResponse>;
   get(method: 'com.atproto.repo.getRecord', options: { params: RecordAddress }): Promise<RepoResponse>;
   get(method: 'com.atproto.repo.listRecords', options: { params: Collection & { limit: number; cursor?: string } }): Promise<RepoResponse>;
   post(method: 'com.atproto.repo.createRecord', options: { input: RecordWrite }): Promise<RepoResponse>;

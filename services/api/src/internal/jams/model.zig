@@ -64,6 +64,11 @@ pub fn positionAt(state: State, now_ms: i64) u64 {
     return @min(state.queue[state.index].durationMs, state.positionMs +| elapsed);
 }
 
+/// Nothing is left of the song that's on. Apps say so within a quarter of a second of its end.
+fn ranOut(state: State, now_ms: i64) bool {
+    return state.queue.len > 0 and positionAt(state, now_ms) +| 250 >= state.queue[state.index].durationMs;
+}
+
 pub fn transition(allocator: std.mem.Allocator, state: State, command: Command, actor_did: []const u8, host_did: []const u8, now_ms: i64, collection: []const u8) !Result {
     return transitionAsClient(allocator, state, command, actor_did, host_did, now_ms, collection, .{});
 }
@@ -90,7 +95,8 @@ pub fn transitionAsClient(allocator: std.mem.Allocator, state: State, command: C
     if (command.expectedRevision > state.revision) return .{ .outcome = .conflict, .state = state };
     if (command.action == .selectTrack and state.queue.len > 0 and command.index.? == state.index and (command.playing == null or command.playing.? == state.playing))
         return .{ .outcome = .noop, .state = state };
-    if ((command.action == .play and state.playing) or (command.action == .pause and !state.playing))
+    const over = ranOut(state, now_ms);
+    if ((command.action == .play and state.playing and !over) or (command.action == .pause and !state.playing))
         return .{ .outcome = .noop, .state = state };
     if (command.expectedRevision != state.revision or state.revision >= max_counter or state.occurrence >= max_counter)
         return .{ .outcome = .conflict, .state = state };
@@ -102,6 +108,12 @@ pub fn transitionAsClient(allocator: std.mem.Allocator, state: State, command: C
         .play => {
             if (state.queue.len == 0) return .{ .outcome = .invalid, .state = state };
             next.playing = true;
+            // play after a song has run out goes on to the next one, or starts the last one over
+            if (over) {
+                if (state.index + 1 < state.queue.len) next.index += 1;
+                next.occurrence += 1;
+                next.positionMs = 0;
+            }
         },
         .pause => next.playing = false,
         .seek => {
@@ -171,6 +183,23 @@ test "selecting the current track cannot bypass host-only seek" {
     command.positionMs = null;
     command.expectedRevision = 99;
     try std.testing.expectEqual(Outcome.conflict, (try transition(a, played.state, command, "guest", "host", 250, "fm.plyr.dev.track")).outcome);
+}
+
+test "play after a song has run out goes on to the next one, and after the last one starts it over" {
+    const a = std.testing.allocator;
+    const song: Track = .{ .id = "unused", .uri = "unused", .cid = "unused", .durationMs = 60_000 };
+    const queue = [_]Track{ song, song };
+    // stopped at the end, or said to be playing by a jam whose host is asleep
+    for ([_]bool{ false, true }) |playing| for ([_]u32{ 0, 1 }) |index| {
+        const state: State = .{ .epoch = "epoch", .revision = 3, .queue = &queue, .index = index, .occurrence = 1, .playing = playing, .positionMs = 59_900, .updatedAtMs = 100 };
+        const command: Command = .{ .id = "play", .epoch = "epoch", .expectedRevision = 3, .occurrence = 1, .action = .play };
+        const played = try transition(a, state, command, "guest", "host", 200, "fm.plyr.dev.track");
+        try std.testing.expectEqual(Outcome.applied, played.outcome);
+        try std.testing.expect(played.state.playing);
+        try std.testing.expectEqual(@as(u32, 1), played.state.index);
+        try std.testing.expectEqual(@as(u64, 0), played.state.positionMs);
+        try std.testing.expectEqual(@as(u64, 2), played.state.occurrence);
+    };
 }
 
 test "every song a jam takes says who added it, and nobody speaks for another" {

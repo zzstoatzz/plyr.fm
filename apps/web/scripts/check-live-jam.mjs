@@ -160,15 +160,12 @@ try {
   const sheet = hostPage.getByRole('dialog', { name: /^(start a jam|your jam)$/ });
   await sheet.getByRole('combobox', { name: 'invite someone' }).pressSequentially(guestHandle);
   await sheet.getByRole('option').filter({ hasText: guestHandle }).first().click();
-  await sheet.getByText(/ can join$/).waitFor();
+  await sheet.getByRole('status').filter({ hasText: /link copied\s*send it to / }).waitFor();
   assert.ok(space, 'the jam started without its space');
   step('hearing the jam in the host browser');
   await playing(hostPage);
 
-  step('sending the link');
-  await hostPage.evaluate(() => { delete Navigator.prototype.share; });
-  await sheet.getByRole('button', { name: 'send the link' }).click();
-  await hostPage.getByText('jam link copied', { exact: true }).waitFor();
+  step('reading the copied link');
   const room = await hostPage.evaluate(() => navigator.clipboard.readText());
   assert.equal(decodeURIComponent(room), `${app}/jam/${session.did}~${space.split('/').at(-1)}`);
   await sheet.getByRole('button', { name: 'Close your jam' }).click();

@@ -106,13 +106,12 @@ async function main() {
     await sounding(host.page);
     await host.page.getByTestId('player-dock').getByRole('button', { name: 'Queue', exact: true }).click();
     await host.page.getByRole('button', { name: 'Start a jam', exact: true }).click();
-    const sheet = host.page.getByRole('dialog', { name: /jam|invite someone/ });
+    await host.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: site });
+    const sheet = host.page.getByRole('dialog', { name: /jam/ });
     await sheet.getByRole('combobox', { name: 'invite someone' }).pressSequentially('bo');
     await sheet.getByRole('option').first().click();
-    await sheet.getByText('bo can join', { exact: true }).waitFor();
-    await host.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: site });
-    await host.page.evaluate(() => { delete Navigator.prototype.share; });
-    await sheet.getByRole('button', { name: 'send the link' }).click();
+    // picking someone is the only tap: the jam is on and its link is copied
+    await sheet.getByRole('status').filter({ hasText: /link copied\s*send it to bo/ }).waitFor();
     const link = new URL(await host.page.evaluate(() => navigator.clipboard.readText()));
     assert.match(link.pathname, /^\/jam\//);
 
@@ -141,7 +140,8 @@ async function main() {
 
     await host.page.getByRole('button', { name: 'invite', exact: true }).click();
     await sheet.getByRole('button', { name: 'let anyone with the link join' }).click();
-    await sheet.getByText('anyone with the link can join', { exact: true }).waitFor();
+    await sheet.getByRole('status').filter({ hasText: /link copied\s*anyone with it can join/ }).waitFor();
+    assert.equal(await host.page.evaluate(() => navigator.clipboard.readText()), link.href);
     await stranger.page.reload();
     await stranger.page.getByText('2 people are listening together').waitFor();
     await stranger.page.getByText('playing now').waitFor();

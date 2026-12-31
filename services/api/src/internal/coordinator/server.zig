@@ -249,6 +249,10 @@ const Context = struct {
             const now = try self.people.vouch(a, room, entry.value_ptr.items);
             try next.put(a, room, now);
             const same = if (told.get(room)) |before| before.eql(now) else false;
+            if (now.ended) {
+                try self.end(a, room, entry.value_ptr.items, now.moved, if (told.get(room)) |before| before.ended else false);
+                continue;
+            }
             const body = try std.json.Stringify.valueAlloc(a, .{ .type = "people", .people = now.people, .count = now.count, .away = now.away, .look = now.look }, .{});
             self.mutex.lockUncancelable(self.io);
             defer self.mutex.unlock(self.io);
@@ -259,6 +263,34 @@ const Context = struct {
         }
         try self.tellAccounts(a, &next);
         return next;
+    }
+    /// A jam that's over stops, and everyone in it here hears so and where its host is now. They get a moment to go, and
+    /// then their connections close; coming back is refused.
+    fn end(self: *Context, a: std.mem.Allocator, room: []const u8, here: []const []const u8, moved: ?[]const u8, told: bool) !void {
+        for (here) |did| try self.people.leave(a, room, did);
+        if (!told) if (try self.store.read(a, room)) |value| {
+            var snapshot = value;
+            defer snapshot.deinit();
+            const state = snapshot.state;
+            const host = (auth.jamOf(room) orelse return).host;
+            // apps that don't know a jam can end at least go quiet
+            if (state.playing) if (self.store.applyAsClient(a, room, host, host, .{ .id = "ended", .epoch = state.epoch, .expectedRevision = state.revision, .occurrence = state.occurrence, .action = .pause }, .{})) |value_applied| {
+                var applied = value_applied;
+                applied.deinit();
+            } else |err| std.log.warn("jam that ended not stopped: {s}", .{@errorName(err)});
+        };
+        const body = try std.json.Stringify.valueAlloc(a, .{ .type = "ended", .moved = moved }, .{});
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        for (self.peers.items) |peer| if (std.mem.eql(u8, peer.ticket.admission.room, room)) {
+            if (told and peer.greeted) {
+                peer.goodbye = "ended";
+                peer.stop();
+                continue;
+            }
+            peer.greeted = true;
+            peer.enqueue(body);
+        };
     }
     /// Tells an account's open clients which jam it's in, and who is there, whether or not that client is in it too.
     fn tellAccounts(self: *Context, a: std.mem.Allocator, next: *std.StringHashMapUnmanaged(jam_people.Room)) !void {
@@ -277,7 +309,7 @@ const Context = struct {
                     try next.put(a, room, found);
                     break :blk found;
                 };
-                body = try std.json.Stringify.valueAlloc(a, .{ .type = "jam", .jam = .{ .host = jam.host, .key = jam.key, .people = people.people, .count = people.count, .away = people.away } }, .{});
+                if (!people.ended) body = try std.json.Stringify.valueAlloc(a, .{ .type = "jam", .jam = .{ .host = jam.host, .key = jam.key, .people = people.people, .count = people.count, .away = people.away } }, .{});
             };
             const said = std.hash.Wyhash.hash(0, body);
             self.mutex.lockUncancelable(self.io);
@@ -783,13 +815,15 @@ fn door(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
         error.OutOfMemory => return err,
         else => return error.InvalidRequest,
     };
-    const admission = try auth.admit(a, context.io, context.auth_config, request.host, request.key, request.serviceToken, request.delegationToken);
+    const admission = auth.admit(a, context.io, context.auth_config, request.host, request.key, request.serviceToken, request.delegationToken) catch |err|
+        return denied(conn, a, origin, context, request.host, request.key, err);
+    const here = try context.people.vouch(a, admission.room, &.{});
+    if (here.ended) return refuseEnded(conn, a, here, origin);
     // a jam that went quiet long enough to leave Redis is over until its host is back
     var snapshot = (try context.store.read(a, admission.room)) orelse return error.RoomNotStarted;
     defer snapshot.deinit();
     const state = snapshot.state;
     if (state.personal != null) return error.AccessDenied;
-    const here = try context.people.vouch(a, admission.room, &.{});
     http(conn, a, 200, try std.json.Stringify.valueAlloc(a, .{
         .people = here.people,
         .count = here.count,
@@ -817,7 +851,8 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
         else => return error.InvalidRequest,
     };
     if (personal_join and !model.boundedId(request.clientId orelse "")) return error.InvalidClient;
-    const admission = if (personal_join) try auth.admitOwner(a, context.io, context.auth_config, request.serviceToken) else try auth.admit(a, context.io, context.auth_config, request.host, request.key, request.serviceToken, request.delegationToken);
+    const admission = if (personal_join) try auth.admitOwner(a, context.io, context.auth_config, request.serviceToken) else auth.admit(a, context.io, context.auth_config, request.host, request.key, request.serviceToken, request.delegationToken) catch |err|
+        return denied(conn, a, origin, context, request.host, request.key, err);
     var client: ?protocol.Client = null;
     if (personal_join) {
         var bytes: [16]u8 = undefined;
@@ -837,6 +872,11 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
             };
         }
     };
+    if (!personal_join) {
+        const here = try context.people.vouch(a, admission.room, &.{});
+        // one nobody has heard of is new, and its host is starting it
+        if (here.ended and (snapshot != null or !std.mem.eql(u8, admission.actor, admission.host))) return refuseEnded(conn, a, here, origin);
+    }
     if (snapshot == null) {
         if (!std.mem.eql(u8, admission.actor, admission.host)) return error.RoomNotStarted;
         const initial = request.initial orelse if (personal_join) Initial{ .queue = &.{} } else return error.RoomNotStarted;
@@ -844,6 +884,7 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
         var bytes: [16]u8 = undefined;
         context.io.random(&bytes);
         const epoch = try a.print("{x}", .{bytes});
+        if (!personal_join) try context.people.start(a, admission.room);
         snapshot = context.store.createAt(a, admission.room, .{
             .epoch = epoch,
             .revision = 0,
@@ -869,6 +910,22 @@ fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
     if ((snapshot.?.state.personal != null) != personal_join) return error.AccessDenied;
     const token = try context.tickets.issueForClient(a, admission, origin, client);
     http(conn, a, 200, try std.json.Stringify.valueAlloc(a, .{ .ticket = token, .connectionId = if (client) |value| value.connection else null }, .{}), origin);
+}
+
+/// The jam is over for good, and its host may have another one on.
+fn refuseEnded(conn: *websocket.Conn, a: std.mem.Allocator, room: jam_people.Room, origin: []const u8) !void {
+    http(conn, a, 409, try std.json.Stringify.valueAlloc(a, .{ .@"error" = "JamEnded", .moved = room.moved }, .{}), origin);
+}
+
+/// Refused by the host's account. An old link still leads on to where they are now, also once they've cleared that jam away.
+fn denied(conn: *websocket.Conn, a: std.mem.Allocator, origin: []const u8, context: *Context, host: []const u8, key: []const u8, err: anyerror) !void {
+    switch (err) {
+        error.AccessDenied => {},
+        else => return err,
+    }
+    const here = try context.people.vouch(a, try auth.jamRoom(a, context.auth_config, host, key), &.{});
+    if (!here.ended) return err;
+    return refuseEnded(conn, a, here, origin);
 }
 
 /// A Jam room that left Redis comes back from its last saved state. A missing

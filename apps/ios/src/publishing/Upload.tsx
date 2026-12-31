@@ -13,6 +13,8 @@ import { pickAudioFiles, pickMedia, retype } from '../media-picker';
 import type { MediaFile } from '../pds';
 import { readLocal, removeLocal, writeLocal } from '../storage';
 import { LargeUploads, useLargeUploads } from './LargeUploads';
+import { limitLabel } from '@plyr/next-core/publishing/pds-limit';
+import { usePdsAudioLimit } from './usePdsAudioLimit';
 import { canonicalAudioType, needsPlyrStorage, originalOnPds, uploadInProgress } from '@plyr/next-core/publishing/upload-queue-model';
 import { uploadQueue, useUploadQueue } from './upload-queue';
 import { UploadQueueList } from './UploadQueue';
@@ -27,7 +29,7 @@ import { AccessSection } from './AccessSection';
 import { FeatureField } from './FeatureField';
 import { accessFromRules, accessProblem, accessRules, accessSummary, DEFAULT_OPTIONS, onlyYou, optionsFromInput, optionsInput, readAccessDraft, readUploadOptions, sellProblem, OPEN, type AccessDraft, type UploadOptions } from '@plyr/next-core/publishing/upload-access';
 import { memberDid } from '@plyr/next-core/access/policy-read';
-import { MAX_AUDIO_BYTES, type FeaturedArtist } from '@plyr/next-core/pds';
+import type { FeaturedArtist } from '@plyr/next-core/pds';
 import { UploadSimple } from '../icons';
 import { pickArtwork } from './artwork';
 import { useArtistName } from './artist-name';
@@ -129,12 +131,13 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
   const uploads = useLargeUploads(auth, recovery.refresh, () => {});
   const ours = (operation: { rkey: string }) => busy.rkeys.has(operation.rkey) || uploads.operations.some(upload => upload.rkey === operation.rkey);
   const creationRecovery = { ...recovery, operations: recovery.operations.filter(operation => !ours(operation)), archived: recovery.archived.filter(operation => !ours(operation)) };
-  const service = !!file && needsPlyrStorage(file, access.closed);
+  const pdsLimit = usePdsAudioLimit(auth.rpc, !!file);
+  const service = !!file && needsPlyrStorage(file, access.closed, pdsLimit);
   // the artist agrees only when plyr.fm would hold the sole copy; otherwise their PDS keeps the original
-  const soleCopy = service && !originalOnPds(file);
+  const soleCopy = service && !originalOnPds(file, pdsLimit);
   const privateTrack = onlyYou(access);
   const summary = accessSummary(access);
-  const tooLargeClosed = access.closed && !!file && file.size > MAX_AUDIO_BYTES;
+  const tooLargeClosed = access.closed && !!file && file.size > pdsLimit;
   // a closed track needs this session to be allowed to close music and write who can listen
   const needsSettings = !privateTrack && !!options.sell && !auth.accountSync;
   const accessSignIn = access.closed && !(privateTrack ? auth.privatePublishing : auth.closing && auth.policyEditing);
@@ -330,7 +333,7 @@ function TrackUpload({ auth, onlyYou: startOnlyYou, scroll }: { auth: Auth; only
           disabled={saving} checked={checked} needsSignIn={accessSignIn}
           options={options} onOptions={setOptions} plyrStorage={service} needsSettings={needsSettings} />
       </View>}
-      {tooLargeClosed && <FieldError>closed tracks can be up to 100 MB for now. choose a smaller file, or make it open.</FieldError>}
+      {tooLargeClosed && <FieldError>closed tracks can be up to {limitLabel(pdsLimit)} for now. choose a smaller file, or make it open.</FieldError>}
       {draftProblem && <FieldError>{draftProblem}</FieldError>}
       {problems.form && <FieldError>{problems.form}</FieldError>}
       {privateUploads.problem && <FieldError>{privateUploads.problem}</FieldError>}

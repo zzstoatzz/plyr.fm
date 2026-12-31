@@ -1,6 +1,7 @@
 import type { Rule } from '../access/policy.ts';
 import type { StoreProduct } from '../access/providers.ts';
 import { singleInstead } from '../access/stores.ts';
+import { limitLabel } from './pds-limit.ts';
 import { MAX_AUDIO_BYTES } from './track-audio.ts';
 
 // a closed album is one thing sold, so its tracks share one space and one set
@@ -26,8 +27,8 @@ export function albumTrackAccess(rules: readonly Rule[], products: readonly Stor
 }
 
 /** a closed track's file goes to the artist's PDS whole, so one too big for it stops the album before any track is sent */
-export function closedAlbumProblem(files: readonly { name: string; size: number }[]): string | undefined {
-  const big = files.filter(file => file.size > MAX_AUDIO_BYTES).map(file => file.name);
+export function closedAlbumProblem(files: readonly { name: string; size: number }[], limit = MAX_AUDIO_BYTES): string | undefined {
+  const big = files.filter(file => file.size > limit).map(file => file.name);
   if (!big.length) return undefined;
-  return `closed tracks can be up to 100 MB for now. choose a smaller file for ${big.length > 3 ? `${big.slice(0, 3).join(', ')} and ${big.length - 3} more` : big.join(', ')}, or open the album to everyone.`;
+  return `closed tracks can be up to ${limitLabel(limit)} for now. choose a smaller file for ${big.length > 3 ? `${big.slice(0, 3).join(', ')} and ${big.length - 3} more` : big.join(', ')}, or open the album to everyone.`;
 }

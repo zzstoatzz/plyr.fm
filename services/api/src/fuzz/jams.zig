@@ -147,8 +147,13 @@ fn transition(_: void, case: *hegel.TestCase) !void {
         if (!try model.validateState(arena, next, collection)) return case.fail("an applied command left an invalid state");
         switch (c.action) {
             .play, .pause, .seek => {
-                if (next.queue.ptr != state.queue.ptr or next.index != state.index or next.occurrence != state.occurrence)
-                    return case.fail("play, pause or seek changed the queue or the track");
+                if (next.queue.ptr != state.queue.ptr) return case.fail("play, pause or seek changed the queue");
+                // only play moves on, and only from a song with nothing left to play
+                const over = c.action == .play and model.positionAt(state, now) +| 250 >= currentTrack(state).?.durationMs;
+                const index = if (over) @min(state.index + 1, state.queue.len - 1) else state.index;
+                if (next.index != index or next.occurrence != state.occurrence + @intFromBool(over))
+                    return case.fail("play, pause or seek changed the track, or play stayed on one that had run out");
+                if (over and next.positionMs != 0) return case.fail("play after a song has run out does not start from zero");
                 if (next.playing != (c.action == .play) and c.action != .seek) return case.fail("play or pause did not set playing");
             },
             .selectTrack, .replaceQueue => {

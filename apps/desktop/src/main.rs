@@ -137,6 +137,11 @@ fn main() {
                     let _ = window.set_focus();
                 }
             });
+            // nothing installs an AppImage, so it says itself that sign-in links are its own, and where it is now
+            #[cfg(target_os = "linux")]
+            if let Err(error) = app.deep_link().register_all() {
+                eprintln!("could not register for sign-in links: {error}");
+            }
             // a debug build isn't an installed app, so there is nothing to replace
             if !cfg!(debug_assertions) {
                 keep_current(app.handle().clone());

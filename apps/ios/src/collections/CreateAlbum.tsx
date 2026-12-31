@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Image, Pressable, TextInput, View } from 'react-native';
 import { albumIdFromUri, type Track } from '@plyr/next-core/api';
+import { limitLabel } from '@plyr/next-core/publishing/pds-limit';
+import { usePdsAudioLimit } from '../publishing/usePdsAudioLimit';
 import { canonicalAudioType, needsPlyrStorage, originalOnPds } from '@plyr/next-core/publishing/upload-queue-model';
 import { sayFailure } from '@plyr/next-core/plain-error';
 import { CreateUnconfirmed } from '@plyr/next-core/publishing/create-record';
@@ -179,9 +181,10 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const tagError = useMemo(() => { try { if (tags.trim()) normalizeTrackTags(tags.split('\n')); return; } catch (failure) { return errorMessage(failure); } }, [tags]);
-  const service = tracks.some(track => needsPlyrStorage(track.file, access.closed));
-  const soleCopy = !access.closed && tracks.some(track => !originalOnPds(track.file));
-  const tooBig = access.closed ? closedAlbumProblem(tracks.map(track => track.file)) : undefined;
+  const pdsLimit = usePdsAudioLimit(auth.rpc, tracks.length > 0);
+  const service = tracks.some(track => needsPlyrStorage(track.file, access.closed, pdsLimit));
+  const soleCopy = !access.closed && tracks.some(track => !originalOnPds(track.file, pdsLimit));
+  const tooBig = access.closed ? closedAlbumProblem(tracks.map(track => track.file), pdsLimit) : undefined;
   const accessSignIn = access.closed && !(auth.closing && auth.policyEditing);
   const blocked = saving || (!target && !name.trim()) || !artist || !!tagError || tracks.some(track => !track.title.trim()) || (service && !auth.uploadStorage) || !!tooBig || accessSignIn;
   const lengths = useTrackLengths(tracks);
@@ -234,7 +237,7 @@ function AlbumForm({ auth, tracks, setTracks, addFiles, problem }: {
      title={name} album={tracks.map(track => track.title)} onStores={found => setProducts(found.products)}
       plyrStorage={service} selling={false} disabled={saving} checked={checked} needsSignIn={accessSignIn} returnTo="/create-album" />}
     {tooBig && <FieldError>{tooBig}</FieldError>}
-    {soleCopy && <Copy>files over 100 MB are too big for your account, so plyr.fm will hold those for you.</Copy>}
+    {soleCopy && <Copy>files over {limitLabel(pdsLimit)} are too big for your account, so plyr.fm will hold those for you.</Copy>}
     {service && !auth.uploadStorage && <FormCard>
       <Copy>sign in again to finish this upload. you will choose the files again.</Copy><Action label="Sign in again" href={{ pathname: '/login', params: { return_to: '/create-album' } }} />
     </FormCard>}

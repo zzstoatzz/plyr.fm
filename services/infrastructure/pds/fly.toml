@@ -5,6 +5,8 @@
 app = "zds-plyr-fm"
 primary_region = "ord"
 kill_timeout = 30
+# room for two 300 MB blobs landing while litestream is at its peak (95 MB seen); idle never needs it
+swap_size_mb = 512
 
 [build]
   # zds 0.33.5, the garden image its release record names
@@ -23,7 +25,9 @@ kill_timeout = 30
   ZDS_CRAWLERS = "https://bsky.network,https://vsky.network"
   ZDS_OPERATOR_HANDLE = "zzstoatzz.io"
   ZDS_RECOVERY_DID_KEY = "did:key:zQ3shw6tafBsRuJudaZ7a1sk3uCCMse5BXXZWPf74oz2ELmSW"
-  ZDS_BLOB_UPLOAD_LIMIT = "100000000"
+  # what new PDS installs take. the blob mirror holds one blob at a time in memory: 300 MB
+  # files peaked at 326 MB of the 512 (zds 0.33.5, two uploaded at once, 2026-12-30)
+  ZDS_BLOB_UPLOAD_LIMIT = "314572800"
   ZDS_MAIL_PROVIDER = "comail"
   ZDS_INVITE_REQUIRED = "true"
   ZDS_LOG_LEVEL = "info"

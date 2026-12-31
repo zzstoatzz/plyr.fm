@@ -10,7 +10,7 @@ export interface GapRow { state: RowState; progress: number; error?: string }
 
 export interface PdsAudioSnapshot {
   gaps: AudioGap[];
-  /** the gaps a move can fix (not over 100 MB) */
+  /** the gaps a move can fix (not too big for the PDS) */
   fixable: AudioGap[];
   rows: Record<string, GapRow>;
   moving: boolean;
@@ -196,13 +196,13 @@ export function resultCopy(snapshot: Pick<PdsAudioSnapshot, 'fixable' | 'rows'>)
   if (!stuck) return { allMoved: true, retry: false, title: "everything's on your PDS now", detail: moved ? `${moved === 1 ? '1 track' : `${moved} tracks`} moved.` : 'nothing was left to move.' };
   const title = moved ? `${moved} moved, ${stuck} couldn't` : stuck === 1 ? "this one couldn't move" : `these ${stuck} couldn't move`;
   const detail = [
-    tooBig && "your PDS won't take files over 100 MB, so plyr.fm keeps those. they play the same either way.",
+    tooBig && "some files are too big to move, so plyr.fm keeps those. they play the same either way.",
     noCopy && 'plyr.fm has no copy of what your PDS lost. replacing the audio fixes it.',
     failed && 'something went wrong partway. trying again picks up where it stopped.'
   ].filter(Boolean).join(' ');
   return { allMoved: false, retry: failed > 0, title, detail };
 }
 
-export const gapReason = (gap: AudioGap) => gap.tooBig ? 'too big for your PDS' : gap.kind === 'lost' ? 'your PDS lost this file' : 'only on plyr.fm';
+export const gapReason = (gap: AudioGap) => gap.tooBig ? 'too big to move' : gap.kind === 'lost' ? 'your PDS lost this file' : 'only on plyr.fm';
 
 export const gapSize = (bytes?: number) => bytes === undefined ? '' : bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
