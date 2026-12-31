@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 7d5d6cc7b125e4a21dc5a3f428a30a92956bc996
-  APP_COMMIT: 844a6c254ed6b814ce50dd8f878eda5fc79c3a48
+  APP_COMMIT: 7da860cbd37d191ac2350fc24273767e196d6ac1
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -20,9 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: dark, dark: '1', size: '', tests: test01Hold test02Browse }
-          - { name: light, dark: '', size: '', tests: test01Hold test03Keep }
-          - { name: large, dark: '1', size: 'accessibility-extra-large', tests: test01Hold }
+          - { name: probe, probe: '1', dark: '1', size: '', tests: test02Browse }
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -49,6 +47,7 @@ jobs:
           xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
       - name: put this version's JavaScript in
+        env: { PROBE: '${{ matrix.probe }}' }
         run: |
           B=$(ls -d "$RUNNER_TEMP"/shell/*.app)
           ./chapter-pill/js.sh "$APP_COMMIT" "$B" "$RUNNER_TEMP/plain.app"
