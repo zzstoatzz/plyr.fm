@@ -149,7 +149,7 @@ function SheetBody({ title, close, children, notice, anchor, lift, bar }: SheetP
         {theme.large && <View style={{ paddingHorizontal: 12 }}><Heading>{title}</Heading></View>}
       </View> : <View style={{ paddingHorizontal: 20, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flex: 1, minWidth: 0 }}><Heading>{title}</Heading></View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={{ padding: 12 }}><X size={22} color={theme.text} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={{ padding: 12, marginRight: -12 }}><X size={22} color={theme.text} /></Pressable>
       </View>}
       {notice && <View style={{ paddingHorizontal: 20, paddingTop: bar ? 12 : 0, paddingBottom: 12, gap: 12, borderBottomWidth: bar ? StyleSheet.hairlineWidth : 0, borderColor: theme.hairline }}>{notice}</View>}
       <ScrollView ref={node => { keeper.scroll.current = node; host.ref.current = node; }} {...edge.props} scrollEnabled={!host.dragging} scrollEventThrottle={16}

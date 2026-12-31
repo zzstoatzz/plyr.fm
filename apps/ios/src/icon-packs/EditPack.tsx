@@ -41,7 +41,7 @@ export function EditPack() {
   const seen = useRef({ offset: 0, height: 0 });
   const groups = useRef(new Map<string, number>());
   const nameStyle = useTextStyle([styles.name, { color: theme.text, fontSize: inputFontSize(theme.scale) * 1.5 }]);
-  if (!editor.editing) return <Page title="change icons">
+  if (!editor.editing) return <Page>
     {editor.editing === null ? <><Copy>that icon pack is gone.</Copy><Action label="pick another" href="/icon-packs" /></> : <Status loading={!editor.failed} error={editor.failed} />}
   </Page>;
 
