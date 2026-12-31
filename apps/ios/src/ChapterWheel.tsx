@@ -8,7 +8,7 @@ import { useAppearance } from './appearance';
 import { useAdjustable } from './behaviors/use-adjustable';
 import { STEP, clampTo, drawnAt, pace, restsOn } from './chapter-reel';
 import { HEADER_SCALE, Text } from './Text';
-import { fade, spring } from './motion';
+import { fade, spring, springTiming } from './motion';
 
 const HOLD_MS = 140;
 const CANCEL_DX = 90;
@@ -74,13 +74,13 @@ export function useChapterWheel({ chapters, current, seek, onPreview, onActive, 
     words: Animated.multiply(words, dim),
     line: words.interpolate({ inputRange: [0, 1], outputRange: [1, 0.45] }),
     pill: [{ translateY: Animated.add(Animated.multiply(climb, bloom), bloom.interpolate({ inputRange: [0, 1], outputRange: [RISE + height / 2, 0] })) },
-      { scaleX: bloom.interpolate({ inputRange: [0, 1], outputRange: [0.2, 1] }) }, { scaleY: bloom.interpolate({ inputRange: [0, 1], outputRange: [0.1, 1] }) }],
+      { scaleX: bloom.interpolate({ inputRange: [0, 1], outputRange: [0.12, 1] }) }, { scaleY: bloom.interpolate({ inputRange: [0, 1], outputRange: [0.04, 1] }) }],
     items: chapters.map((_, index) => {
       const d = drawn.interpolate({ inputRange: [index - 2, index + 2], outputRange: [2, -2], extrapolate: 'clamp' });
       return {
         opacity: d.interpolate({ inputRange: [-1.6, -1, 0, 1, 1.6], outputRange: [0, 0.38, 1, 0.38, 0] }),
-        transform: [{ perspective: 500 }, { translateY: d.interpolate({ inputRange: [-2, -1, 0, 1, 2], outputRange: [-1.6 * row, -0.92 * row, 0, 0.92 * row, 1.6 * row] }) },
-          { rotateX: d.interpolate({ inputRange: [-2, 0, 2], outputRange: ['80deg', '0deg', '-80deg'] }) }, { scale: d.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.86, 1, 0.86], extrapolate: 'clamp' }) }],
+        transform: [{ perspective: 500 }, { translateY: d.interpolate({ inputRange: [-2, -1, 0, 1, 2], outputRange: [-1.5 * row, -0.86 * row, 0, 0.86 * row, 1.5 * row] }) },
+          { rotateX: d.interpolate({ inputRange: [-2, 0, 2], outputRange: ['80deg', '0deg', '-80deg'] }) }, { scale: d.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.82, 1, 0.82], extrapolate: 'clamp' }) }],
       };
     }),
   }), [chapters, row, height, drawn, bloom, words, dim, climb]);
@@ -166,7 +166,8 @@ export function useChapterWheel({ chapters, current, seek, onPreview, onActive, 
     modeRef.current = 'closed';
     drawn.stopAnimation();
     fade(words, 0, 'quick').start();
-    spring(bloom, 0, 'snap', { reduce: theme.reduceMotion }).start(({ finished }) => {
+    // timed, so it's gone when it looks gone: a spring's last bit of travel leaves a sliver of glass behind
+    springTiming(bloom, 0, 'snap', { reduce: theme.reduceMotion }).start(({ finished }) => {
       if (finished && modeRef.current === 'closed') setModeState('closed');
     });
   }
@@ -259,7 +260,7 @@ export function useChapterWheel({ chapters, current, seek, onPreview, onActive, 
       accessibilityHint="Swipe up or down to choose, double tap to jump there" onAccessibilityTap={() => close(true)}
       onAccessibilityEscape={() => close()}
       style={[styles.pill, { left: (windowWidth - pillWidth) / 2, width: pillWidth, height, top: lineTop - RISE - height, transform: animated.pill }]}>
-      <GlassView isInteractive glassEffectStyle="regular" colorScheme={theme.dark ? 'dark' : 'light'} tintColor={theme.background + '99'}
+      <GlassView isInteractive glassEffectStyle="regular" colorScheme={theme.dark ? 'dark' : 'light'} tintColor={theme.background + '77'}
         style={[StyleSheet.absoluteFill, { borderRadius: height / 2 }, !glass && { backgroundColor: theme.background + 'f2', borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border }]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.words, { borderRadius: height / 2, opacity: animated.words }]}>
         {chapters.map((item, index) => {
