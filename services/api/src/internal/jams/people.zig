@@ -1,9 +1,13 @@
 //! Who is in a jam, in the order they came in, and which jam an account is in. Every server vouches for the people
 //! connected to it. Someone nobody vouches for is away `away_after_ms` later: a phone in a pocket hasn't left, so they
 //! stay in the jam until they leave it, come into another one, or have been away for `kept_ms`.
+//!
+//! An account hosts one jam at a time. Starting another ends the one before, and so does its host leaving it. A jam that
+//! has ended doesn't come back: each host has a key naming their one jam, and every other jam of theirs is over.
 
 const std = @import("std");
 const redis = @import("redis");
+const jamOf = @import("auth.zig").jamOf;
 const ConnectionConfig = @import("../redis/connection_config.zig").ConnectionConfig;
 
 /// how often a server vouches for its people, and so how soon everyone hears of a change
@@ -15,6 +19,10 @@ const kept_ms = 30 * std.time.ms_per_min;
 const max_named = 50;
 /// how long a jam's look outlasts its last person: as long as the store keeps a quiet jam
 const look_kept_ms = std.time.ms_per_day;
+/// how long a host may be gone after leaving on one device, for another of their devices to say they're still in it
+const left_after_ms = 3 * vouch_every_ms;
+/// how long it's known which jam is a host's one jam, past the last time they came into it
+const hosted_ms = 30 * std.time.ms_per_day;
 
 /// How the jam's page draws its people. The host picks; faces unless they do.
 pub const Look = enum { faces, marbles };
@@ -25,9 +33,13 @@ pub const Room = struct {
     /// those of `people` who aren't connected right now
     away: []const []const u8 = &.{},
     look: Look = .faces,
+    /// over for good: its host left it, or started another
+    ended: bool = false,
+    /// the key of the jam its host started instead
+    moved: ?[]const u8 = null,
 
     pub fn eql(self: Room, other: Room) bool {
-        return self.look == other.look and self.count == other.count and same(self.people, other.people) and same(self.away, other.away);
+        return self.ended == other.ended and self.look == other.look and self.count == other.count and same(self.people, other.people) and same(self.away, other.away);
     }
     fn same(mine: []const []const u8, theirs: []const []const u8) bool {
         if (mine.len != theirs.len) return false;
@@ -56,13 +68,18 @@ pub const People = struct {
     pub fn vouch(self: *People, arena: std.mem.Allocator, room: []const u8, here: []const []const u8) !Room {
         const live = try arena.print("plyr:next:jam-people:{s}", .{room});
         const came = try arena.print("{s}:came", .{live});
-        const head = [_][]const u8{ "EVAL", vouch_script, "3", live, came, try lookKey(arena, room), std.fmt.comptimePrint("{d}", .{away_after_ms}), std.fmt.comptimePrint("{d}", .{kept_ms}), std.fmt.comptimePrint("{d}", .{max_named - 1}), std.fmt.comptimePrint("{d}", .{look_kept_ms}), room };
+        const host = if (jamOf(room)) |jam| jam.host else "";
+        const head = [_][]const u8{ "EVAL", vouch_script, "5", live, came, try lookKey(arena, room), try hostedKey(arena, host), try leftKey(arena, room), std.fmt.comptimePrint("{d}", .{away_after_ms}), std.fmt.comptimePrint("{d}", .{kept_ms}), std.fmt.comptimePrint("{d}", .{max_named - 1}), std.fmt.comptimePrint("{d}", .{look_kept_ms}), room, host, std.fmt.comptimePrint("{d}", .{left_after_ms}), std.fmt.comptimePrint("{d}", .{hosted_ms}) };
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
         const reply = try self.ask(try std.mem.concat(arena, []const u8, &.{ &head, here }));
-        if (reply != .array or reply.array.len != 4 or reply.array[0] != .integer) return error.InvalidRedisReply;
+        if (reply != .array or reply.array.len != 5 or reply.array[0] != .integer) return error.InvalidRedisReply;
         const look = try text(reply.array[3]);
+        const hosted = try text(reply.array[4]);
+        const ended = if (hosted) |now| !std.mem.eql(u8, now, room) else false;
         return .{
+            .ended = ended,
+            .moved = if (ended) if (jamOf(hosted.?)) |jam| try arena.dupe(u8, jam.key) else null else null,
             .people = try names(arena, reply.array[1]),
             .away = try names(arena, reply.array[2]),
             .count = std.math.cast(usize, reply.array[0].integer) orelse return error.InvalidRedisReply,
@@ -70,20 +87,40 @@ pub const People = struct {
         };
     }
 
+    /// A host starts this jam, which ends any other one of theirs. Of two started at the same moment the later stays.
+    pub fn start(self: *People, arena: std.mem.Allocator, room: []const u8) !void {
+        const jam = jamOf(room) orelse return error.InvalidRoom;
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+        _ = try self.ask(&.{ "SET", try hostedKey(arena, jam.host), room, "PX", std.fmt.comptimePrint("{d}", .{hosted_ms}) });
+    }
+
     /// Someone came in on purpose. An account is in one jam at a time, so it's no longer in the one it was away from.
     pub fn enter(self: *People, arena: std.mem.Allocator, room: []const u8, did: []const u8) !void {
         const live = try arena.print("plyr:next:jam-people:{s}", .{room});
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
-        _ = try self.ask(&.{ "EVAL", enter_script, "3", try accountKey(arena, did), live, try arena.print("{s}:came", .{live}), room, did, std.fmt.comptimePrint("{d}", .{kept_ms}), std.fmt.comptimePrint("{d}", .{away_after_ms}) });
+        _ = try self.ask(&.{ "EVAL", enter_script, "5", try accountKey(arena, did), live, try arena.print("{s}:came", .{live}), try hostedKey(arena, did), try leftKey(arena, room), room, did, std.fmt.comptimePrint("{d}", .{kept_ms}), std.fmt.comptimePrint("{d}", .{away_after_ms}), hosts(room, did), std.fmt.comptimePrint("{d}", .{hosted_ms}) });
     }
 
-    /// Someone left on purpose.
+    /// Someone left on purpose. When that's the host, on all their devices, the jam ends.
     pub fn leave(self: *People, arena: std.mem.Allocator, room: []const u8, did: []const u8) !void {
         const live = try arena.print("plyr:next:jam-people:{s}", .{room});
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
-        _ = try self.ask(&.{ "EVAL", leave_script, "3", try accountKey(arena, did), live, try arena.print("{s}:came", .{live}), room, did });
+        _ = try self.ask(&.{ "EVAL", leave_script, "4", try accountKey(arena, did), live, try arena.print("{s}:came", .{live}), try leftKey(arena, room), room, did, hosts(room, did), std.fmt.comptimePrint("{d}", .{hosted_ms}) });
+    }
+
+    fn hosts(room: []const u8, did: []const u8) []const u8 {
+        return if (jamOf(room)) |jam| if (std.mem.eql(u8, jam.host, did)) "1" else "" else "";
+    }
+
+    fn hostedKey(arena: std.mem.Allocator, did: []const u8) ![]const u8 {
+        return arena.print("plyr:next:jam-hosted:{s}", .{did});
+    }
+
+    fn leftKey(arena: std.mem.Allocator, room: []const u8) ![]const u8 {
+        return arena.print("plyr:next:jam-people:{s}:left", .{room});
     }
 
     /// The jam each account is in, in the order asked; null for one that isn't in any.
@@ -147,21 +184,28 @@ fn names(arena: std.mem.Allocator, value: redis.Value) ![]const []const u8 {
 // Two sorted sets of people: until when each counts as connected, and when each came in. Redis's clock decides both.
 // The third key is the host's pick, kept as long as anyone comes back within a day. Each account also has a key of its
 // own naming the jam it's in; being connected keeps that alive, and only `enter` points it at another jam.
+// The fourth names its host's one jam, empty once they left it, and the fifth says when they left on one of their devices.
 const vouch_script =
     \\local t = redis.call('TIME')
     \\local now = t[1] * 1000 + math.floor(t[2] / 1000)
-    \\for i = 6, #ARGV do
+    \\for i = 9, #ARGV do
     \\  redis.call('ZADD', KEYS[1], string.format('%d', now + ARGV[1]), ARGV[i])
     \\  redis.call('ZADD', KEYS[2], 'NX', string.format('%d', now), ARGV[i])
     \\  local mine = 'plyr:next:jam-of:' .. ARGV[i]
     \\  local at = redis.call('GET', mine)
     \\  if not at or at == ARGV[5] then redis.call('SET', mine, ARGV[5], 'PX', ARGV[2]) end
+    \\  if ARGV[i] == ARGV[6] then redis.call('DEL', KEYS[5]) end
+    \\end
+    \\local left, hosted = redis.call('GET', KEYS[5]), redis.call('GET', KEYS[4])
+    \\if left and now - left > tonumber(ARGV[7]) and (not hosted or hosted == ARGV[5]) then
+    \\  hosted = ''
+    \\  redis.call('SET', KEYS[4], hosted, 'PX', ARGV[8])
     \\end
     \\for _, gone in ipairs(redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', string.format('%d', now - ARGV[2]))) do
     \\  redis.call('ZREM', KEYS[1], gone)
     \\  redis.call('ZREM', KEYS[2], gone)
     \\end
-    \\if #ARGV > 5 then
+    \\if #ARGV > 8 then
     \\  redis.call('PEXPIRE', KEYS[1], ARGV[1] + ARGV[2])
     \\  redis.call('PEXPIRE', KEYS[2], ARGV[1] + ARGV[2])
     \\  redis.call('PEXPIRE', KEYS[3], ARGV[4])
@@ -170,7 +214,7 @@ const vouch_script =
     \\for _, person in ipairs(people) do
     \\  if tonumber(redis.call('ZSCORE', KEYS[1], person) or 0) <= now then away[#away + 1] = person end
     \\end
-    \\return {redis.call('ZCARD', KEYS[2]), people, away, redis.call('GET', KEYS[3])}
+    \\return {redis.call('ZCARD', KEYS[2]), people, away, redis.call('GET', KEYS[3]), hosted}
 ;
 
 const enter_script =
@@ -186,6 +230,10 @@ const enter_script =
     \\redis.call('ZADD', KEYS[3], 'NX', string.format('%d', now), ARGV[2])
     \\redis.call('PEXPIRE', KEYS[2], ARGV[3] + ARGV[4])
     \\redis.call('PEXPIRE', KEYS[3], ARGV[3] + ARGV[4])
+    \\if ARGV[5] == '1' and (redis.call('GET', KEYS[4]) or ARGV[1]) == ARGV[1] then
+    \\  redis.call('SET', KEYS[4], ARGV[1], 'PX', ARGV[6])
+    \\  redis.call('DEL', KEYS[5])
+    \\end
     \\return 1
 ;
 
@@ -193,6 +241,10 @@ const leave_script =
     \\if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('DEL', KEYS[1]) end
     \\redis.call('ZREM', KEYS[2], ARGV[2])
     \\redis.call('ZREM', KEYS[3], ARGV[2])
+    \\if ARGV[3] == '1' then
+    \\  local t = redis.call('TIME')
+    \\  redis.call('SET', KEYS[4], string.format('%d', t[1] * 1000 + math.floor(t[2] / 1000)), 'PX', ARGV[4])
+    \\end
     \\return 1
 ;
 
@@ -250,4 +302,57 @@ test "two servers name everyone in a jam in the order they came, and someone nob
     // away longer than a jam keeps anyone
     _ = try right.client.?.sendCommand(&.{ "ZADD", live, "1", abe });
     try std.testing.expectEqual(0, (try right.vouch(a, room, &.{})).count);
+}
+
+test "a host has one jam: starting another ends the one before, and leaving it ends it unless another device is still there" {
+    const url = std.c.getenv("PLYR_ZIG_TEST_REDIS_URL") orelse return error.SkipZigTest;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var threaded = std.Io.Threaded.init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var left = try People.init(std.testing.allocator, io, std.mem.span(url));
+    defer left.deinit();
+    var right = try People.init(std.testing.allocator, io, std.mem.span(url));
+    defer right.deinit();
+    var random: [16]u8 = undefined;
+    io.random(&random);
+    const ann = try a.print("did:plc:ann{x}", .{random});
+    const bob = try a.print("did:plc:bob{x}", .{random});
+    const first = try a.print("at://{s}/space/fm.plyr.next.jam/first", .{ann});
+    const second = try a.print("at://{s}/space/fm.plyr.next.jam/second", .{ann});
+
+    // a jam from before there was this rule is its host's one jam once they're in it
+    try left.enter(a, first, ann);
+    try std.testing.expect(!(try right.vouch(a, first, &.{bob})).ended);
+    // a second one, on another server, ends it everywhere and says where she is
+    try right.start(a, second);
+    try right.enter(a, second, ann);
+    const over = try left.vouch(a, first, &.{bob});
+    try std.testing.expect(over.ended);
+    try std.testing.expectEqualStrings("second", over.moved.?);
+    try std.testing.expect(!(try left.vouch(a, second, &.{ann})).ended);
+    // an old tab of hers coming back to the first doesn't revive it
+    try left.enter(a, first, ann);
+    try std.testing.expect((try right.vouch(a, first, &.{ann})).ended);
+    try std.testing.expect(!(try right.vouch(a, second, &.{})).ended);
+
+    const gone = "local t = redis.call('TIME') return redis.call('SET', KEYS[1], string.format('%d', t[1] * 1000 - 60000), 'XX')";
+    const when = try People.leftKey(a, second);
+    // she leaves on her phone with the jam still open on her laptop: it goes on
+    try left.leave(a, second, ann);
+    try std.testing.expect(!(try left.vouch(a, second, &.{bob})).ended);
+    _ = try right.vouch(a, second, &.{ann});
+    _ = try right.client.?.sendCommand(&.{ "EVAL", gone, "1", when });
+    try std.testing.expect(!(try left.vouch(a, second, &.{bob})).ended);
+    // a guest leaving ends nothing
+    try left.leave(a, second, bob);
+    _ = try right.client.?.sendCommand(&.{ "EVAL", gone, "1", when });
+    try std.testing.expect(!(try left.vouch(a, second, &.{ann})).ended);
+    // then on the laptop too: it's over, with nowhere to go on to
+    try right.leave(a, second, ann);
+    _ = try right.client.?.sendCommand(&.{ "EVAL", gone, "1", when });
+    const done = try left.vouch(a, second, &.{bob});
+    try std.testing.expect(done.ended and done.moved == null);
 }

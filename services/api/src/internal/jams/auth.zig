@@ -53,6 +53,10 @@ pub fn queueOwner(room: []const u8) ?[]const u8 {
     return if (std.mem.startsWith(u8, room, queue_prefix)) room[queue_prefix.len..] else null;
 }
 
+pub fn jamRoom(allocator: std.mem.Allocator, config: Config, host: []const u8, key: []const u8) ![]const u8 {
+    return allocator.print("at://{s}/space/{s}/{s}", .{ host, config.space_type, key });
+}
+
 /// The host and key in a jam room's name.
 pub fn jamOf(room: []const u8) ?struct { host: []const u8, key: []const u8 } {
     if (!std.mem.startsWith(u8, room, "at://")) return null;
@@ -129,7 +133,7 @@ pub fn admit(allocator: std.mem.Allocator, io: std.Io, config: Config, host: []c
         if (!std.mem.eql(u8, string(cnf, "kid") orelse "", kid)) return error.InvalidCredential;
         const exp = if (payload.object.get("exp")) |value| if (value == .integer) value.integer else return error.InvalidCredential else return error.InvalidCredential;
         if (exp <= now) return error.InvalidCredential;
-        return .{ .actor = try allocator.dupe(u8, actor), .host = try allocator.dupe(u8, host), .room = try allocator.print("at://{s}/space/{s}/{s}", .{ host, config.space_type, key }), .expires_ms = @min(exp, now + 600) * 1000 };
+        return .{ .actor = try allocator.dupe(u8, actor), .host = try allocator.dupe(u8, host), .room = try jamRoom(allocator, config, host, key), .expires_ms = @min(exp, now + 600) * 1000 };
     }
     unreachable;
 }
