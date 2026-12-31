@@ -33,7 +33,7 @@ async function guest(startsAfter: (jump: number) => number, seconds: number, the
     play: () => { playing = true; soundsFrom = Math.max(soundsFrom, clock + startsAfter(jumps.length)); }, pause: () => { playing = false; },
     setQueue: tracks => { queue = tracks; }, clear: () => {},
   });
-  const jam = createJamPlayback({ target, did: 'did:plc:guest', socket: () => socket, track: async () => track, changed: value => { if (value?.error) errors.push(value.error); } });
+  const jam = createJamPlayback({ admitTo: async () => ({ ticket: '', websocketUrl: 'ws://jam' }), ended() {}, target, did: 'did:plc:guest', socket: () => socket, track: async () => track, changed: value => { if (value?.error) errors.push(value.error); } });
   jam.join({ host, key: 'k', admit: async () => ({ ticket: '', websocketUrl: 'ws://jam' }) });
   const settle = async () => { for (let turn = 0; turn < 20; turn++) await Promise.resolve(); };
   await settle();

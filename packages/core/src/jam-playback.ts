@@ -6,6 +6,7 @@ import { MAX_QUEUE_TRACKS } from './queue-state.ts';
 import { isPrivateTrack } from './track-access.ts';
 import type { JamAdded } from './jam-words.ts';
 import { CLOSE, createJamFollower } from './jam-follow.ts';
+import { JamAccessDenied } from './jam-space.ts';
 import { JamConnection, jamPosition, type JamConnectionOptions, type JamIntent, type JamLook, type JamPeople, type JamPhase, type JamQueueEdit, type JamState, type JamTrack } from './jam-connection.ts';
 
 export interface JamPlaybackTarget {
@@ -72,6 +73,10 @@ interface JamPlaybackOptions {
   socket: NonNullable<JamConnectionOptions['socket']>;
   track(id: string): Promise<Track>;
   changed(jam: ActiveJam | undefined): void;
+  /** Asks to join the jam a host started after the one this device was in. */
+  admitTo(host: string, key: string): Promise<{ ticket: string; websocketUrl: string }>;
+  /** The jam is over, and there's no other to go on to. */
+  ended(): void;
 }
 
 export function createJamPlayback(options: JamPlaybackOptions) {
@@ -97,6 +102,12 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     if ((Object.keys(change) as (keyof ActiveJam)[]).every(key => active?.[key] === change[key])) return;
     active = { ...active, ...change };
     options.changed(active);
+  }
+
+  /** The song that's on has run out, so there is nothing left of it to play. */
+  function over(room: JamState, connection: JamConnection) {
+    const song = room.queue[room.index];
+    return !!song && jamPosition(room, connection.clock.serverNow()) >= song.durationMs - 250;
   }
 
   /** What this device was just told to do, ahead of the jam's own word. */
@@ -293,6 +304,7 @@ export function createJamPlayback(options: JamPlaybackOptions) {
         if (connection.state && ['applied', 'noop', 'duplicate'].includes(outcome)) synchronize(connection.state, false, connection);
       },
       onPeople: here => { if (connection === session) update({ here }); },
+      onEnded: moved => { if (connection === session) void goOn(input.host, moved); },
       onPhase: phase => {
         if (connection !== session) return;
         if (phase !== 'connected') intend(undefined);
@@ -302,6 +314,19 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     });
     session = connection;
     void connection.connect();
+  }
+
+  /** The jam is over. Whoever its host lets into the one they started instead goes along to it. */
+  async function goOn(host: string, key: string | undefined) {
+    const over = session;
+    target().pause();
+    let ticket: { ticket: string; websocketUrl: string } | undefined;
+    // anything but a no is tried again once this device is on its way there
+    if (key) try { ticket = await options.admitTo(host, key); } catch (failure) { if (failure instanceof JamAccessDenied) key = undefined; }
+    if (over !== session) return;
+    const to = key;
+    if (!to) { options.ended(); return; }
+    join({ host, key: to, admit: async () => { const first = ticket; ticket = undefined; return first ?? options.admitTo(host, to); } });
   }
 
   function pickLook(look: JamLook) {
@@ -341,14 +366,14 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     if (space <= 0) return { outcome: 'full', count: 0 };
     const added = refs.slice(0, space);
     for (const track of fresh) if (track.record.cid) cache.set(`${track.id}/${track.record.cid}`, track);
-    const over = !room.queue.length || room.index === room.queue.length - 1 && jamPosition(room, session.clock.serverNow()) >= room.queue[room.index].durationMs - 250;
+    const done = !room.queue.length || room.index === room.queue.length - 1 && over(room, session);
     const sent = session.mergeQueue((queue, index) => {
       const drop = Math.min(index, Math.max(0, queue.length + added.length - MAX_QUEUE_TRACKS));
       const kept = queue.slice(drop);
       // someone else may have started the next song by now
-      return over && index >= queue.length - 1 ? { queue: [...kept, ...added], index: kept.length, playing: true } : { queue: [...kept, ...added], index: index - drop };
+      return done && index >= queue.length - 1 ? { queue: [...kept, ...added], index: kept.length, playing: true } : { queue: [...kept, ...added], index: index - drop };
     });
-    return { outcome: !sent ? 'offline' : over ? 'playing' : 'added', count: added.length };
+    return { outcome: !sent ? 'offline' : done ? 'playing' : 'added', count: added.length };
   }
 
   /** Skips to songs that were added: they go right after the one that's on, and everything else stays in line behind them. */
@@ -399,7 +424,8 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     if (active.phase !== 'connected' || !session?.takes()) return command({ action: desired ? 'play' : 'pause' }, expected);
     intend(desired);
     update({ error: undefined });
-    if (target().ready && target().current?.id === active.state?.queue[active.state.index]?.id) {
+    // play after a song has run out goes on to the next one, or starts the last one over: the service says which, and this sound is done
+    if (!(desired && current && over(current, session)) && target().ready && target().current?.id === active.state?.queue[active.state.index]?.id) {
       try {
         if (desired) {
           // the jam went on without this device: catch up first, in the tap itself, or a browser won't play
@@ -431,6 +457,23 @@ export function createJamPlayback(options: JamPlaybackOptions) {
     synchronize(state, true, connection);
   }
 
+  /**
+   * The song is over here. The host's device moves the jam on; when it doesn't, because it's asleep or gone, whoever is still
+   * listening does. The jam's service takes the first to ask.
+   */
+  function ended() {
+    const connection = session, state = connection?.state;
+    if (!connection || !state) return;
+    const goOn = () => {
+      const now = connection.state;
+      if (connection !== session || !now?.playing || now.epoch !== state.epoch || now.occurrence !== state.occurrence) return;
+      connection.command(now.index + 1 < now.queue.length ? { action: 'selectTrack', index: now.index + 1 } : { action: 'pause' }, now);
+    };
+    if (active?.canSeek) { goOn(); return; }
+    const left = (state.queue[state.index]?.durationMs ?? 0) - jamPosition(state, connection.clock.serverNow());
+    setTimeout(goOn, left + 1_500);
+  }
+
   function setAccount(did: string | null) {
     if (previousAccount === did) return;
     previousAccount = did;
@@ -447,5 +490,5 @@ export function createJamPlayback(options: JamPlaybackOptions) {
   }
 
   return { join, leave, command, pickLook, add, playAdded, editQueue, playNext, toggle, setPlaying, active: () => !!active,
-    state: () => active?.state, observe, setAccount, close };
+    state: () => active?.state, observe, ended, setAccount, close };
 }

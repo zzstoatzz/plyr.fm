@@ -113,7 +113,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     pause: () => { if (!privateMode.current) stopAudio(); },
     setQueue: (tracks, at) => { if (privateMode.current) return; setQueue(previous => previous.length === tracks.length && previous.every((track, index) => track === tracks[index]) ? previous : tracks); setIndex(at); },
     clear: () => { if (privateMode.current) return; accounting.stop(); sourceEvents.current?.remove(); sequence.current++; player.pause(); player.replace(null); if (objectUrl.current) releaseGatedAudioUrl(objectUrl.current); objectUrl.current = null; setQueue([]); setIndex(-1); setReady(false); setResolving(false); setStarting(null); setError(null); }
-  }, auth.did);
+  }, auth.did, () => { leaveJam(); toast.info('the jam has ended'); });
 
   const personal = usePersonalQueue({
     current, ready, duration: () => player.duration, listen: accounting.listen, carry: accounting.carry,
@@ -525,11 +525,14 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     await personal.next(explicit);
   }
 
+  function leaveJam(restore = true) { jam.leave(false); if (restore) personal.restore(); }
+
   const pauseAtEnd = useRef<string | null>(null);
   useEffect(() => {
     if (ready && status.didJustFinish && pauseAtEnd.current === current?.id && !jam.active()) { pauseAtEnd.current = null; setPlaying(false); seek(0); return; }
+    if (ready && status.didJustFinish && jam.active()) { jam.ended(); return; }
     // when nothing follows, rewind: a finished player ignores play, and the lock screen's play goes straight to it
-    if (ready && status.didJustFinish && (jam.active() ? jam.jam?.canSeek : repeat !== 'one')) { const source = sequence.current, solo = !jam.active(); void next(false).then(() => { if (solo && source === sequence.current && !player.playing && player.duration > 0 && player.currentTime >= player.duration - 0.25) void accounting.seekTo(0); }); }
+    if (ready && status.didJustFinish && repeat !== 'one') { const source = sequence.current; void next(false).then(() => { if (source === sequence.current && !player.playing && player.duration > 0 && player.currentTime >= player.duration - 0.25) void accounting.seekTo(0); }); }
     // Audio status is the trigger. Queue edits must not replay a finish event.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status.didJustFinish]);
@@ -650,7 +653,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       setQueue(next.queue); setIndex(next.index);
     },
     joinJam: input => { if (privateMode.current) { setError('play a public track before joining a jam.'); return; } personal.suspend(); jam.join(input); },
-    leaveJam: (restore = true) => { jam.leave(false); if (restore) personal.restore(); },
+    leaveJam,
     jamCommand: intent => intent.action === 'play' || intent.action === 'pause' ? jam.setPlaying(intent.action === 'play', jam.jam?.state) : jam.command(intent),
     play, queue: accountVisible ? queue : [], current: accountVisible ? current : undefined, index: accountVisible ? index : -1, loading: shownLoading, preparing, error, status: presentationStatus, tail: privatePlayback || jam.jam || !accountVisible ? undefined : personal.state.tail, outputElsewhere: !privatePlayback && !jam.jam && personal.outputElsewhere, ...elsewhereFields, deviceQueue: !privatePlayback && personal.deviceOnly, queueError: privatePlayback || jam.jam ? undefined : personal.queueError, keepPlaying: !privatePlayback && personal.keepPlaying, setKeepPlaying: value => { if (!privateMode.current) personal.setKeepPlaying(value); }, repeat: jam.jam ? 'off' : repeat, setRepeat: value => { if (privateMode.current) setRepeat(value); else if (!jam.active()) personal.setRepeat(value); }, toggle, setPlaying, next: () => { pressed('next'); return next(); },
     isPlaying: () => player.playing, pauseAtEnd: trackId => { pauseAtEnd.current = trackId; },

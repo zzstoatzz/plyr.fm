@@ -37,6 +37,7 @@ import { joinLiveEdge, liveStream } from './media/live-stream';
 import { consumeQueueLogin, registerQueueLogin } from './storage/queue-login';
 import { playOutboxStorage } from './storage/play-outbox-storage';
 import { queueStorage } from './storage/queue-storage';
+import type { Did } from '@plyr/next-core/auth-state';
 import { toast } from './toast.svelte';
 
 const admit = createQueueAdmission(authConfig, {}, typeof navigator === 'undefined' ? '' : deviceLabel(navigator.userAgent));
@@ -442,6 +443,8 @@ class Player {
 		this.#jam ??= createJamPlayback({
 			did: account.did, track: api.track, socket: url => new WebSocket(url),
 			changed: jam => { this.jam = jam; },
+			admitTo: async (host, key) => (await import('$lib/jam-space')).joinJam({ agent: account.agent }, host as Did, key),
+			ended: () => { this.leaveJam(); toast.add('the jam has ended', 'info'); },
 			target: () => ({
 				queue: this.queue, index: this.index, current: this.current,
 				ready: !!this.#mediaTrack && (this.#audio?.readyState ?? 0) >= 1, buffering: this.loading,
@@ -877,7 +880,7 @@ class Player {
 		audio.addEventListener('error', () => { if (this.#embedAnalysis?.corsLoading || this.#liveBroadcast && this.#reconnectBroadcast()) return; if (this.#prepared) { this.#pause(); return; } if (!this.#pickUp.active) void this.#broke(audio); });
 		audio.addEventListener('ended', () => {
 			if (this.liveStation) { if (!(this.#liveBroadcast && this.#reconnectBroadcast())) this.loading = this.liveListening; return; }
-			if (this.jam) { if (this.jam.canSeek) void this.next(); return; }
+			if (this.jam) { this.#jam?.ended(); return; }
 			if ((this.privateMode || !this.snapshot.remote) && this.repeat === 'one') { this.#repeatTrack(); return; }
 			if (this.privateMode || this.#embedded) void this.next();
 			else void this.#model.next(false);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { mock, type TestContext } from 'node:test';
 import type { Track } from '../src/api.ts';
 import type { JamSocket } from '../src/jam-connection.ts';
+import { JamAccessDenied } from '../src/jam-space.ts';
 import { createJamPlayback, type ActiveJam, type JamPlaybackTarget } from '../src/jam-playback.ts';
 
 const host = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -31,7 +32,7 @@ async function device(t: TestContext, did: string, { startsAfter = 500, loadsIn 
     play: () => { if (blocked || playing) return; playing = true; soundsFrom = clock + startsAfter; }, pause: () => { playing = false; },
     setQueue: tracks => { queue = tracks; }, clear: () => {},
   });
-  const controls = createJamPlayback({ target, did, track: async () => track, changed: value => { jam = value; seen.push(value?.pausing); },
+  const controls = createJamPlayback({ admitTo: async () => ({ ticket: '', websocketUrl: 'ws://jam' }), ended() {}, target, did, track: async () => track, changed: value => { jam = value; seen.push(value?.pausing); },
     socket: () => {
       const socket = { readyState: 1, close() { socket.readyState = 3; }, send(value: string) {
         const said = JSON.parse(value) as { type?: string; id: string; action?: string };
@@ -151,3 +152,97 @@ for (const [who, did] of [['host', host], ['guest', 'did:plc:guest']] as const) 
     assert.equal(d.jam()!.state!.playing, false); assert.equal(d.jam()!.pausing, undefined);
   });
 }
+
+/** A jam of two songs and its service, which takes the first to ask. Devices play along until their song ends. */
+async function party(t: TestContext, dids: string[], asleep: string[]) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let clock = 0; const now = mock.method(performance, 'now', () => clock), wall = Date.now();
+  t.after(() => now.mock.restore());
+  const second = { ...track, id: 'trk_two', record: { ...track.record, uri: 'at://' + host + '/fm.plyr.track/two' } } as Track;
+  const songs = [track, second].map(song => ({ id: song.id, uri: song.record.uri, cid: 'cid', durationMs: 60_000 }));
+  let room = { epoch: 'e', revision: 1, occurrence: 1, index: 0, queue: songs, playing: true, positionMs: 0, updatedAtMs: wall };
+  const outcomes: string[] = [], errors: string[] = [];
+  const devices = dids.map(did => {
+    const socket = { readyState: 1, close() {}, send(value: string) {
+      const said = JSON.parse(value);
+      if (said.type === 'ping') { setTimeout(() => say({ type: 'pong', id: said.id, serverTimeMs: wall + clock }), 40); return; }
+      setTimeout(() => {
+        const taken = said.occurrence === room.occurrence;
+        // as the service's own transition does
+        if (taken) { const position = Math.min(60_000, room.positionMs + (room.playing ? wall + clock - room.updatedAtMs : 0));
+          const index = said.action === 'selectTrack' ? said.index : said.action === 'play' && position >= 59_750 ? Math.min(room.index + 1, room.queue.length - 1) : room.index;
+          const again = index !== room.index || said.action === 'play' && position >= 59_750;
+          room = { ...room, index, playing: said.action === 'selectTrack' ? said.playing ?? room.playing : said.action === 'play', occurrence: room.occurrence + Number(again), revision: room.revision + 1, positionMs: again ? 0 : position, updatedAtMs: wall + clock }; }
+        outcomes.push(taken ? 'applied' : 'conflict');
+        if (taken) for (const device of devices) device.say({ type: 'state', state: room, serverTimeMs: wall + clock });
+        say({ type: 'result', id: said.id, outcome: outcomes.at(-1), state: room, serverTimeMs: wall + clock });
+      }, 40);
+    } } as unknown as JamSocket;
+    const say = (message: unknown) => socket.onmessage?.call(socket as never, { data: JSON.stringify(message) } as never);
+    let queue: Track[] = [];
+    const jam = createJamPlayback({ admitTo: async () => ({ ticket: '', websocketUrl: 'ws://jam' }), ended() {}, did, socket: () => socket, track: async id => id === track.id ? track : second, changed: value => { if (value?.error) errors.push(value.error); },
+      target: () => ({ queue, index: 0, current: queue[0], ready: queue.length > 0, buffering: false, position: () => 0, playing: () => true, load: async tracks => { queue = tracks; return true; },
+        loaded: async () => {}, seek: async () => {}, play() {}, pause() {}, setQueue() {}, clear() {} }) });
+    jam.join({ host, key: 'k', admit: async () => ({ ticket: '', websocketUrl: 'ws://jam' }) });
+    t.after(() => jam.close());
+    return { jam, say, open: () => socket.onopen?.call(socket as never, new Event('open')), did };
+  });
+  const settle = async () => { for (let turn = 0; turn < 30; turn++) await Promise.resolve(); };
+  await settle(); for (const device of devices) { device.open(); device.say({ type: 'state', state: room, serverTimeMs: wall }); } await settle();
+  const run = async (ms: number) => { for (let at = 0; at < ms; at += 50) { clock += 50; t.mock.timers.tick(50); await settle(); } };
+  const over = () => { for (const device of devices) if (!asleep.includes(device.did)) device.jam.ended(); };
+  return { run, over, room: () => room, jams: devices.map(device => device.jam), outcomes, errors };
+}
+
+test('the host\'s device moves the jam to the next song, and nobody else asks', async t => {
+  const p = await party(t, [host, 'did:plc:one', 'did:plc:two'], []);
+  await p.run(60_000); p.over(); await p.run(200);
+  assert.equal(p.room().index, 1); await p.run(5_000);
+  assert.deepEqual([p.outcomes, p.errors, p.room().index], [['applied'], [], 1]);
+});
+
+test('with the host\'s phone asleep the jam goes on, once, however many are listening, and nobody hears about it', async t => {
+  const p = await party(t, [host, 'did:plc:one', 'did:plc:two'], [host]);
+  await p.run(60_000); p.over(); await p.run(5_000);
+  assert.equal(p.room().index, 1); assert.equal(p.room().occurrence, 2);
+  assert.equal(p.outcomes.filter(outcome => outcome === 'applied').length, 1); assert.deepEqual(p.errors, []);
+});
+
+test('a guest whose song ends early waits for the jam to get there', async t => {
+  const p = await party(t, ['did:plc:one'], []);
+  await p.run(40_000); p.over(); await p.run(20_000);
+  assert.equal(p.room().index, 0); await p.run(2_000);
+  assert.equal(p.room().index, 1);
+});
+
+for (const did of [host, 'did:plc:one']) test(`${did === host ? 'host' : 'guest'}: play after a song has run out goes on to the next one, and after the last one starts it over`, async t => {
+  const p = await party(t, [did], []);
+  // it stopped at the end: whoever was in the jam had gone by then
+  await p.run(60_000); p.jams[0].setPlaying(false); await p.run(200);
+  assert.deepEqual([p.room().index, p.room().playing, p.room().positionMs], [0, false, 60_000]);
+  p.jams[0].setPlaying(true); await p.run(200);
+  assert.deepEqual([p.room().index, p.room().playing, p.room().positionMs], [1, true, 0]);
+  await p.run(61_000);
+  p.jams[0].setPlaying(true); await p.run(200);
+  assert.deepEqual([p.room().index, p.room().playing, p.room().positionMs, p.room().occurrence], [1, true, 0, 3]);
+  assert.deepEqual(p.errors, []);
+});
+
+for (const [what, answer, room] of [['someone let in goes along', undefined, 'k2'], ['someone not let in hears that it ended', new JamAccessDenied(''), undefined], ['a bad connection is tried again', new Error('offline'), 'k2']] as const)
+  test(`a jam whose host started another: ${what}`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+    const sockets: JamSocket[] = [], asked: string[] = []; let jam: ActiveJam | undefined, ended = 0, played = 0;
+    const target = (): JamPlaybackTarget => ({ queue: [], index: 0, current: undefined, ready: false, buffering: false, position: () => 0, playing: () => false, load: async () => true, loaded: async () => {},
+      seek: async () => {}, play() { played++; }, pause() {}, setQueue() {}, clear() {} });
+    const controls = createJamPlayback({ target, did: 'did:plc:guest', track: async () => track, changed: value => { jam = value; }, ended() { ended++; },
+      admitTo: async (_, key) => { asked.push(key); if (answer && asked.length === 1) throw answer; return { ticket: '', websocketUrl: 'ws://jam' }; },
+      socket: () => { const socket = { readyState: 1, close() {}, send() {} } as unknown as JamSocket; sockets.push(socket); return socket; } });
+    t.after(() => controls.close());
+    const settle = async () => { for (let turn = 0; turn < 30; turn++) await Promise.resolve(); };
+    controls.join({ host, key: 'k1', admit: async () => ({ ticket: '', websocketUrl: 'ws://jam' }) }); await settle();
+    sockets[0].onopen?.call(sockets[0] as never, new Event('open'));
+    sockets[0].onmessage?.call(sockets[0] as never, { data: JSON.stringify({ type: 'ended', moved: 'k2' }) } as never);
+    await settle(); t.mock.timers.tick(5_000); await settle();
+    assert.deepEqual([asked[0], ended, sockets.length, played], ['k2', room ? 0 : 1, room ? 2 : 1, 0]);
+    if (room) assert.deepEqual([jam?.host, jam?.key], [host, room]);
+  });

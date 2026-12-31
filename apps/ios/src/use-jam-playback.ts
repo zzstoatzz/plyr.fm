@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { createJamPlayback, type ActiveJam, type JamPlaybackTarget } from '@plyr/next-core/jam-playback';
 import { api } from './api-client';
-import { openCoordinatorSocket } from './coordinator-origin';
+import { getAuth, type Did } from './auth-state';
+import { coordinatorHeaders, openCoordinatorSocket } from './coordinator-origin';
+import { joinJam } from './jam-space';
 
-export function useJamPlayback(target: JamPlaybackTarget & { observedPosition: number }, did: string | null) {
+export function useJamPlayback(target: JamPlaybackTarget & { observedPosition: number }, did: string | null, ended: () => void) {
   const runtime = useRef(target);
   runtime.current = target;
+  const over = useRef(ended);
+  over.current = ended;
   const [jam, setJam] = useState<ActiveJam>();
   const model = useRef<ReturnType<typeof createJamPlayback> | null>(null);
   model.current ??= createJamPlayback({
     target: () => runtime.current, did, socket: openCoordinatorSocket, track: api.track, changed: setJam,
+    admitTo: (host, key) => joinJam(getAuth(), host as Did, key, undefined, coordinatorHeaders), ended: () => over.current(),
   });
   const controller = model.current;
   const playingHere = target.playing();

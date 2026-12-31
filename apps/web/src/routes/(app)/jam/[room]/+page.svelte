@@ -15,7 +15,7 @@
 	import JamLive from '$lib/jam/JamLive.svelte';
 	import JamInvite from '$lib/jam/JamInvite.svelte';
 	import { faces } from '$lib/account/faces.svelte';
-	import { listening, type JamPeople } from '@plyr/next-core/jam-connection';
+	import { JamEnded, listening, type JamPeople } from '@plyr/next-core/jam-connection';
 	import type { Track } from '@plyr/next-core/api';
 	import Loading from '$lib/ui/Loading.svelte';
 	import PageTitle from '$lib/ui/PageTitle.svelte';
@@ -53,8 +53,10 @@
 				if (!left) { door = { here: seen.here, now }; over = uninvited = false; }
 			} catch (error) {
 				// anything else: the page still says whose jam it is, and joining says what's wrong
-				if (!left && error instanceof JamNotStarted && !host) { door = undefined; over = true; }
-				else if (!left && error instanceof JamAccessDenied) uninvited = true;
+				if (left) return;
+				if (error instanceof JamEnded) { ended(at.host, error, busy ? '?join=1' : ''); return; }
+				if (error instanceof JamNotStarted && !host) { door = undefined; over = true; }
+				else if (error instanceof JamAccessDenied) uninvited = true;
 			}
 			if (!left) timer = setTimeout(() => { if (document.hidden) void waitForIt(); else void look(); }, 15_000);
 		};
@@ -81,6 +83,15 @@
 		});
 	});
 
+	/** This jam is over. Its link leads to the one its host started instead. */
+	function ended(host: string, { moved }: JamEnded, join = '') {
+		if (moved) void follow(host, moved, join);
+		else { door = undefined; over = true; }
+	}
+	const follow = (host: string, key: string, join = '') => goto(jamRoomPath(host, key) + join, { replaceState: true, keepFocus: true, noScroll: true });
+	// a host has one jam, so this page goes along with it
+	$effect(() => { if (room && player.jam?.host === room.host && player.jam.key !== room.key) void follow(room.host, player.jam.key); });
+
 	async function run(action: (check: () => void) => Promise<void>, errorCopy: string) {
 		if (busy) return;
 		const initial = { slug: page.params.room, agent: account.agent };
@@ -92,7 +103,8 @@
 		try { await action(check); }
 		catch (error) {
 			if (page.params.room === initial.slug && auth.getAuth().agent === initial.agent) {
-				if (error instanceof JamNotStarted) failure = 'the host hasn’t started this jam yet.';
+				if (error instanceof JamEnded && room) ended(room.host, error, '?join=1');
+				else if (error instanceof JamNotStarted) failure = 'the host hasn’t started this jam yet.';
 				else if (error instanceof JamAccessDenied) failure = 'check that the host invited this account.';
 				else failure = lookupStalled(error)?.message ?? errorCopy;
 			}
