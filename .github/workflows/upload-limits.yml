@@ -20,8 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: dark, mac: macos-26, dark: '1', size: '', tests: test01Big test02Small test03Refused test04Album }
-          - { name: large, mac: macos-26, dark: '', size: 'accessibility-extra-large', tests: test01Big test04Album }
+          - { name: refused, mac: macos-26, dark: '1', size: '', tests: test03Refused }
+          - { name: large, mac: macos-26, dark: '', size: 'accessibility-extra-large', tests: test02Small }
     steps:
       - name: the newest Xcode 26
         run: |

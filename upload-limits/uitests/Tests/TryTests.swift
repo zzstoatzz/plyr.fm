@@ -108,7 +108,19 @@ final class TryTests: XCTestCase {
     let all = app.buttons.matching(NSPredicate(format: "label ==[c] 'upload'")).allElementsBoundByIndex
     return all.first { $0.frame.width > 90 && !$0.frame.isEmpty && $0.frame.minY != tab("home").frame.minY } ?? button("who can listen")
   }
-  func up() { for _ in 0..<12 where !(send.label.lowercased() == "upload" && send.isHittable) { app.swipeUp(velocity: .slow) }; sleep(1); check(send.isEnabled, "upload is on"); send.tap() }
+  func up() {
+    for _ in 0..<12 where !(send.exists && send.label.lowercased() == "upload" && send.isHittable) { app.swipeUp(velocity: .slow) }
+    sleep(1); check(send.isEnabled, "upload is on")
+    for word in ["first", "second", "third"] {
+      say("upload button at \(send.frame), tabs at \(tab("home").frame)"); shot("\(word)-press")
+      let at = send.frame
+      app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at.midX, dy: at.midY)).tap()
+      sleep(3); shot("\(word)-press-after")
+      if !(button("who can listen").exists) { say("PASS the \(word) press sent it"); return }
+      say("the \(word) press did nothing"); app.swipeUp(velocity: .slow); sleep(2)
+    }
+    check(false, "upload answers a press")
+  }
 
   let held = "too big for your account, so plyr.fm will hold this one for you."
 
