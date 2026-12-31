@@ -218,7 +218,7 @@ async function run(browser, accounts, { delayedSolo = false, startFromQueue = fa
     soloCommands.length = 0;
     assert.deepEqual(spaceWrites.map(write => write.name), ['space.createSpace', 'memberspace.putMembers', 'space.putRecord'], 'the guest is let in before the jam can be joined');
     assert.equal(spaceWrites[0].body.policy.publicRead, false);
-    assert.deepEqual(spaceWrites[1].body.members, [{ did: accounts[guest].did, read: true, write: false }]);
+    assert.deepEqual(spaceWrites[1].body.members, [{ did: accounts[guest].did, read: true, write: true }]);
     await sheet.getByRole('button', { name: /^Close/ }).click();
     const room = roomOf(key);
     const hostDock = hostPage.getByTestId('player-dock'), dockOf = page => page.getByTestId('player-dock');

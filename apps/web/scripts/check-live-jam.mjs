@@ -119,8 +119,9 @@ try {
     if (!space || body.space !== space) return false;
     if (url.pathname === '/xrpc/com.atproto.space.putRecord') return body.repo === session.did && body.rkey === 'self'
       && body.collection === 'fm.plyr.next.jamState' && body.record?.$type === body.collection;
+    // whoever is let in can write their own records there
     return url.pathname === '/xrpc/com.atproto.memberspace.putMembers' && body.members?.length === 1
-      && body.members[0].did === identity.did && body.members[0].read === true && body.members[0].write === false;
+      && body.members[0].did === identity.did && body.members[0].read === true && body.members[0].write === true;
   });
   await hostClient.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app });
   guestClient = await openClient(browser, 390);
