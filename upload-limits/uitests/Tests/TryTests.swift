@@ -109,7 +109,7 @@ final class TryTests: XCTestCase {
     return all.first { $0.frame.width > 90 && !$0.frame.isEmpty && $0.frame.minY != tab("home").frame.minY } ?? button("who can listen")
   }
   func up() {
-    for _ in 0..<12 where !(send.exists && send.label.lowercased() == "upload" && send.isHittable) { app.swipeUp(velocity: .slow) }
+    for _ in 0..<12 where !(send.exists && send.label.lowercased() == "upload" && send.isHittable && send.frame.maxY < tab("home").frame.minY - 10) { app.swipeUp(velocity: .slow) }
     sleep(1); check(send.isEnabled, "upload is on")
     for word in ["first", "second", "third"] {
       say("upload button at \(send.frame), tabs at \(tab("home").frame)"); shot("\(word)-press")
