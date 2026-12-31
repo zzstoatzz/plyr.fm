@@ -7,10 +7,10 @@ on:
 permissions:
   contents: read
 env:
-  SHELL_COMMIT: e7a87ec64a7c1e2c90503a480a3b6e64b23be15d
-  APP_COMMIT: f03903caddcc788e3d0540b955629d8f628a6d06
+  SHELL_COMMIT: 7d5d6cc7b125e4a21dc5a3f428a30a92956bc996
+  APP_COMMIT: 2551b94d5bcc212eb94b464f526454cf0514819b
   OLD_COMMIT: 897ae993
-  STAGE: 89ad6cfaf73b7d1a4615c988d29949b682d170ae
+  STAGE: 30146c3005978ff5e63501fd6050d36a561d2afc
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [cold-new, cold-old]
+        part: [app, links, slide, large, jam, clock, queue, older]
     steps:
       - uses: actions/checkout@v4
       - name: get the app
