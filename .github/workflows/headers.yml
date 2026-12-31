@@ -1,0 +1,64 @@
+name: headers on the iphone
+# temporary: builds the iPhone app for the simulator on a clean mac, uses it signed out, and photographs it
+on:
+  push:
+    branches: [try-iphone-77]
+    paths: ['headers/**', '.github/workflows/headers.yml']
+permissions:
+  contents: read
+env:
+  SHELL_COMMIT: f03903caddcc788e3d0540b955629d8f628a6d06
+  NEW: fe13ae3a6c6c4006a9b54afdbe7b6d471e16a874
+  EXPO_PUBLIC_SITE_URL: https://plyr.fm
+  LANG: en_US.UTF-8
+  EXPO_NO_TELEMETRY: 1
+jobs:
+  try:
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: dark, dark: '1', size: '' }
+          - { part: light-big, dark: '', size: accessibility-extra-extra-extra-large }
+    steps:
+      - uses: actions/checkout@v4
+      - name: get the app
+        run: |
+          for wait in 20 40 80 0; do rm -rf "$RUNNER_TEMP/plyr"; git clone --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr" && break; sleep $wait; done
+          cd "$RUNNER_TEMP/plyr"; git checkout -q "$SHELL_COMMIT"; git log --oneline -1
+          npm i -g bun; bun install --frozen-lockfile
+      - id: shell
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/shell
+          key: iphone-shell-${{ env.SHELL_COMMIT }}-team
+      - name: build it for the simulator
+        if: steps.shell.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/plyr/apps/ios"
+          node -e "const f='app.json',fs=require('fs'),j=JSON.parse(fs.readFileSync(f));j.expo.updates.enabled=false;fs.writeFileSync(f,JSON.stringify(j,null,2))"
+          npx expo prebuild --platform ios --no-install
+          (cd ios && pod install) | tail -5
+          cat ios/*/*.entitlements
+          W=$(ls -d ios/*.xcworkspace); S=$(basename "$W" .xcworkspace)
+          xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=65M396B5CL > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
+      - name: put this version's JavaScript in
+        run: ./headers/js.sh "$NEW" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
+      - name: build the tests
+        run: |
+          brew install -q xcodegen
+          (cd headers/uitests && xcodegen)
+          xcodebuild build-for-testing -quiet -project headers/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
+      - run: |
+          mkdir -p shots
+          DARK=${{ matrix.dark }} SIZE=${{ matrix.size }} ./headers/drive.sh ${{ matrix.part }} "$RUNNER_TEMP/new.app"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.part }}
+          path: shots
+          retention-days: 1
