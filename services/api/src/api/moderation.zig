@@ -1,8 +1,4 @@
-//! HTTP surface of the moderation log: four XRPC methods, each authenticated
-//! by the caller's own service JWT the way notifications are. Anyone signed
-//! in may report; only the configured operator DIDs may read the queue or
-//! record a decision, so `actor` on every entry is a verified DID rather
-//! than a claim (prod's shared token could only record a claim).
+//! Anyone may report. Operators and verified group members may moderate.
 
 const std = @import("std");
 const Exchange = @import("exchange.zig").Exchange;
@@ -17,6 +13,7 @@ const QueueOptions = queue_store.Options;
 const QueueState = queue_store.State;
 const QueueSource = queue_store.Source;
 const QueueOrder = queue_store.Order;
+const group_access = @import("../internal/moderation/group_access.zig");
 const agent_keys = @import("../internal/moderation/postgres_agent_keys.zig");
 
 const maximum_body_bytes = 8 * 1024;
@@ -34,7 +31,7 @@ pub const Method = enum {
 
     /// What an agent key may do: read the queue and record decisions as its
     /// operator. Keys are made and revoked only by the operator, signed in.
-    fn agentMay(self: Method) bool {
+    fn queueAction(self: Method) bool {
         return switch (self) {
             .get_queue, .get_subject, .emit_event => true,
             else => false,
@@ -46,6 +43,7 @@ pub const Config = struct {
     audiences: []const []const u8,
     keys: *service_auth.SigningKeys,
     operators: []const []const u8,
+    group: ?group_access.Config = null,
     track_collection: []const u8,
     create_report: []const u8,
     get_queue: []const u8,
@@ -148,7 +146,7 @@ pub fn handle(
     // an agent key stands for the operator who made it; anything else is a service JWT
     var via: ?[]const u8 = null;
     const caller = if (agent_keys.looksLikeKey(token)) agent: {
-        if (!method.agentMay()) {
+        if (!method.queueAction()) {
             try xrpcError(request, .forbidden, "Forbidden", "an agent key can't do this", request_id, response_cors);
             return;
         }
@@ -164,8 +162,16 @@ pub fn handle(
         break :agent holder.operator;
     } else (try authenticate(request, allocator, io, config, config.nsid(method), token, request_id, response_cors)) orelse return;
     if (method != .create_report and !config.isOperator(caller)) {
-        try xrpcError(request, .forbidden, "Forbidden", "only moderators can do this", request_id, response_cors);
-        return;
+        // Agent keys remain operator-only. A group member must be present.
+        const access: group_access.Answer = if (config.group != null and via == null and method.queueAction())
+            try group_access.check(allocator, io, config.group.?, config.keys, caller, request.header(group_access.proof_header))
+        else
+            .refused;
+        switch (access) {
+            .allowed => {},
+            .refused => return xrpcError(request, .forbidden, "Forbidden", "only moderators can do this", request_id, response_cors),
+            .unavailable => return xrpcError(request, .service_unavailable, "ServiceUnavailable", "couldn't check who moderates", request_id, response_cors),
+        }
     }
     const moderation = store orelse {
         try xrpcError(request, .service_unavailable, "ServiceUnavailable", "moderation is temporarily unavailable", request_id, response_cors);
@@ -440,10 +446,10 @@ test "moderation methods follow the record namespace" {
     try std.testing.expectEqual(Method.emit_event, match(config, "/xrpc/fm.plyr.moderation.emitEvent").?);
     try std.testing.expectEqual(@as(?Method, null), match(config, "/xrpc/fm.plyr.moderation.takedown"));
     try std.testing.expectEqual(Method.create_agent_key, match(config, "/xrpc/fm.plyr.moderation.createAgentKey").?);
-    try std.testing.expect(Method.emit_event.agentMay());
-    try std.testing.expect(!Method.create_agent_key.agentMay());
-    try std.testing.expect(!Method.revoke_agent_key.agentMay());
-    try std.testing.expect(!Method.create_report.agentMay());
+    try std.testing.expect(Method.emit_event.queueAction());
+    try std.testing.expect(!Method.create_agent_key.queueAction());
+    try std.testing.expect(!Method.revoke_agent_key.queueAction());
+    try std.testing.expect(!Method.create_report.queueAction());
     try std.testing.expect(config.isOperator("did:web:mod.example"));
     try std.testing.expect(!config.isOperator("did:plc:someone"));
     try std.testing.expectError(error.InvalidOperatorDid, parseOperators(arena, "nate"));

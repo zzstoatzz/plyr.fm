@@ -129,7 +129,7 @@ pub fn jsonWithHeaders(
         count += 1;
         headers[count] = .{ .name = "access-control-allow-methods", .value = "GET, POST, PUT, PATCH, DELETE, OPTIONS" };
         count += 1;
-        headers[count] = .{ .name = "access-control-allow-headers", .value = "authorization, content-type, dpop, idempotency-key, x-request-id" };
+        headers[count] = .{ .name = "access-control-allow-headers", .value = "authorization, content-type, dpop, idempotency-key, x-group-proof, x-request-id" };
         count += 1;
         headers[count] = .{ .name = "vary", .value = "origin" };
         count += 1;

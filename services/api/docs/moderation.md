@@ -59,15 +59,48 @@ service and this method, like notifications. `actor` is the verified issuer.
 | method | who | does |
 |---|---|---|
 | `fm.plyr.moderation.createReport` (POST) | anyone signed in | `{subject, reasonType, reason?}`; the subject must be a track, comment or account plyr has seen; one per reporter per subject per day (repeats dropped silently), 30 per reporter per hour |
-| `fm.plyr.moderation.getQueue` (GET) | operators | open subjects, oldest first, `?limit=` up to 200, `?cursor=` from the last page |
-| `fm.plyr.moderation.getSubject` (GET) | operators | every entry for `?subject=` |
-| `fm.plyr.moderation.emitEvent` (POST) | operators | `{subject, action, reason?}`; actions limited to decisions, and allow/exclude only on tracks, albums and playlists |
+| `fm.plyr.moderation.getQueue` (GET) | operators or group members | open subjects, oldest first, `?limit=` up to 200, `?cursor=` from the last page |
+| `fm.plyr.moderation.getSubject` (GET) | operators or group members | every entry for `?subject=` |
+| `fm.plyr.moderation.emitEvent` (POST) | operators or group members | `{subject, action, reason?}`; actions limited to decisions, and allow/exclude only on tracks, albums and playlists |
 
 Writes to one subject (and reports from one reporter) take an advisory lock,
 so the newest log entry is always what listeners see.
 
-Operators are the DIDs in `MODERATION_OPERATOR_DIDS`. With none configured,
-reports are still accepted and nobody can read them.
+Operators are the DIDs in `MODERATION_OPERATOR_DIDS`. They retain access
+during group outages. Anyone can still report without a group proof.
+
+### admitting moderators
+
+Use a dedicated approval-only Atmosphere Group. On group-host 0.12.0, sign
+in as the founder with atgrp and grant the built-in member role only this
+additional permission. Keep member as the only default role.
+
+```sh
+atgrp role grant "$MODERATION_GROUP_DID" member --permissions 'space:org.atgrp.members?skey=self&collection=org.atgrp.membership&action=create' --can-assign member
+```
+
+The host owns requests and memberships. Back it up separately. Its group
+page handles requests, approvals and denials. A member can admit a waiting
+applicant as a member, without assigning admin or ejecting anyone. Admins
+can eject a member. Removing the grant suspends peer approvals and ordinary
+members’ queue access. Never enable open joining.
+
+Set the API’s `MODERATION_GROUP_HOST` (HTTPS origin), `MODERATION_GROUP_HOST_DID`
+(service DID) and `MODERATION_GROUP_DID` (group DID) together. Then build
+web with `PUBLIC_MODERATION_GROUP_URL` (the host’s /g/handle page) and
+`PUBLIC_MODERATION_GROUP_HOST_DID` (same service DID). Allow cached OAuth
+metadata to refresh before testing consent. Publish the docs last.
+
+For each queue read or decision the client obtains another service token for
+`org.atgrp.listJoinRequests` on that host. The API verifies issuer, audience
+and method, asks for one request in the configured group and discards the
+page. Only someone with the current admit permission can list requests.
+No group session or membership cache is kept. An outage denies group access.
+Keys and Herald alerts stay restricted to separately configured operators.
+Keep group members out of both fixed lists so removal takes effect immediately.
+
+Run `scripts/test_moderation_group.py` with the binaries listed in its header
+to exercise admissions and revocation against a local group host.
 
 `reasonType` is one of `copyright`, `sexual`, `spam`, `harassment`,
 `impersonation`, `other`.

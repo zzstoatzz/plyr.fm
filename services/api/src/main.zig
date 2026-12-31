@@ -208,9 +208,7 @@ pub fn main() !void {
             if (std.mem.eql(u8, value.did, space.service_did)) space.label_key = try value.publicKeyMultibase(allocator);
         }
     }
-    // moderation answers to the same service DID; operators come from
-    // MODERATION_OPERATOR_DIDS (none configured = nobody can decide)
-    const moderation_service: ?moderation_api.Config = if (notification_service) |notify|
+    var moderation_service: ?moderation_api.Config = if (notification_service) |notify|
         try moderation_api.Config.init(
             allocator,
             notify.audiences,
@@ -220,6 +218,7 @@ pub fn main() !void {
         )
     else
         null;
+    if (moderation_service) |*service| service.group = try @import("internal/moderation/group_access.zig").Config.fromEnvironment();
     var space_restrictions: ?postgres_restrictions.PostgresRestrictions = if (postgres_store) |*store| .{ .pool = store.pool } else null;
     var space_caches = @import("internal/space/network.zig").Caches.init(allocator, io);
     var track_mentions = @import("internal/application/track_mentions.zig").Mentions.init(allocator, io);
@@ -480,6 +479,7 @@ test {
     _ = @import("api/waveforms.zig");
     _ = @import("internal/moderation/log.zig");
     _ = @import("internal/moderation/postgres_log.zig");
+    _ = @import("internal/moderation/group_access.zig");
     _ = @import("internal/moderation/postgres_agent_keys.zig");
     _ = @import("internal/moderation/postgres_labels.zig");
     _ = @import("internal/quota/postgres_quota.zig");

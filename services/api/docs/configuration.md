@@ -29,7 +29,8 @@ secrets are set on the Fly apps.
 | `CORS_ALLOWED_ORIGINS` | exact origins for credentialed and service-authed calls. Public reads answer any origin |
 | `PUBLIC_SERVICE_DID` | the service name sign-in grants use |
 | `OAUTH_CLIENT_SIGNING_KEY`, `OAUTH_CONFIDENTIAL_CLIENT_ID`, `OAUTH_SIGNER_ORIGIN` | signs client assertions for [remembered sign-in](https://docs.plyr.fm/remembered-sign-in/). Never replace the key: sessions are bound to it |
-| `MODERATION_OPERATOR_DIDS` | who may read the queue and decide |
+| `MODERATION_OPERATOR_DIDS` | fixed operators with queue and agent access |
+| `MODERATION_GROUP_HOST`, `MODERATION_GROUP_HOST_DID`, `MODERATION_GROUP_DID` | optional [moderation group](moderation.md#admitting-moderators), all three together |
 | `LABELER_DID`, `LABELER_SIGNING_KEY` | who labels are signed as, and with what |
 
 ## permissioned spaces
