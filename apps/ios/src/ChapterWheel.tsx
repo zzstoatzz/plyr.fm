@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, StyleSheet, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import { GestureDetector, usePanGesture, type NativeGesture, type PanGesture } from 'react-native-gesture-handler';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
@@ -14,24 +14,21 @@ const HOLD_MS = 140;
 const CANCEL_DX = 90;
 /** from the line up to the pill: clear of the thumb and of the scrubber, where the marker shows how far the jump goes */
 const RISE = 46;
+/** as high as a thumb can push it: under the status bar */
+const TOP = 60;
 const glass = isLiquidGlassAvailable();
 
 type Mode = 'closed' | 'drag' | 'browse';
 
-/** Shared with the page: the wheel marks touches that start inside it, and the page calls `close` for any other touch. */
-export type WheelOutside = { inside: boolean; openedAt?: number; close?: () => void };
-
-/** The "now: <chapter>" line under the scrubber. Holding it pops a glass pill out above the thumb, with the chapters rolling through it.
+/** The "now: <chapter>" line under the scrubber, and the glass pill that holding it pops out above the thumb, with the chapters rolling through.
  *  Hold and drag: each chapter is a detent with a selection haptic, and letting go jumps there. Letting go on the chapter
  *  that was playing when the pill opened, or sliding sideways, closes it with playback untouched. A plain
  *  tap leaves the pill open to browse: flick through it, tap a chapter to jump, tap outside to close.
- *  `onActive` is true from a touch on the line until the pill closes, so the page holds still under it. `outside` lets the
- *  page close an open pill on any touch that didn't start in it, wherever that touch lands. `width` is the row the line sits
- *  in: the pill centers on that, since the clocks beside the line are rarely the same length. */
-export function ChapterWheel({ chapters, current, seek, width, onPreview, onActive, guard, blocks, outside }: {
-  chapters: Chapter[]; current: number; seek?: (seconds: number) => void; width: number;
+ *  `onActive` is true from a touch on the line until the pill closes, so the page holds still under it.
+ *  The page draws `pill` over everything else: Apple's glass draws nothing inside a scroll view (iOS 26.5). */
+export function useChapterWheel({ chapters, current, seek, onPreview, onActive, guard, blocks }: {
+  chapters: Chapter[]; current: number; seek?: (seconds: number) => void;
   onPreview?: (seconds: number | undefined) => void; onActive?: (active: boolean) => void; guard?: object; blocks?: (PanGesture | NativeGesture)[];
-  outside?: { current: WheelOutside };
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const theme = useAppearance();
@@ -39,7 +36,10 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
   const row = 30 * textScale;
   const height = Math.round(row * 2.5);
   const pillWidth = Math.min(380, windowWidth - 32);
-  const [left, setLeft] = useState(0);
+  const line = useRef<ViewInstance>(null);
+  /** where the line is on the screen */
+  const [lineTop, setLineTop] = useState<number>();
+  const openedAt = useRef(0);
   const [mode, setModeState] = useState<Mode>('closed');
   const [selected, setSelected] = useState(current);
   const [origin, setOrigin] = useState(current);
@@ -88,16 +88,10 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
   useEffect(() => { onPreview?.(mode !== 'closed' && selected !== origin ? chapters[selected]?.start : undefined); }, [mode, selected, origin, chapters, onPreview]);
   // Browsing holds the page still too, so the first flick on a fresh pill can't scroll the page instead.
   useEffect(() => { if (mode === 'browse') onActive?.(true); }, [mode, onActive]);
-  useEffect(() => {
-    if (!outside) return;
-    outside.current.close = mode === 'browse' ? () => handlers.current.close() : undefined;
-    // While the pill is still blooming open it's smaller than it will be, so a quick flick can land past its edge.
-    if (mode === 'browse') outside.current.openedAt = Date.now();
-    return () => { outside.current.close = undefined; };
-  }, [mode, outside]);
   useEffect(() => () => { onPreview?.(undefined); onActive?.(false); if (gesture.current?.hold) clearTimeout(gesture.current.hold); }, [onPreview, onActive]);
   // A new track leaves an open pill pointing at the old tracklist.
-  useEffect(() => { if (modeRef.current !== 'closed') close(); }, [chapters]);
+  const known = !!chapters[current];
+  useEffect(() => { if (modeRef.current !== 'closed') close(); }, [chapters, known]);
   const open = mode !== 'closed';
   // A flick keeps rolling after the finger is gone, and each chapter it passes still ticks.
   useEffect(() => {
@@ -125,7 +119,7 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
   const said = (item?: Chapter) => item ? `${item.title}${item.artist ? ` by ${item.artist}` : ''}` : '';
   const adjustable = useAdjustable({ label: 'Chapters', value: selected, min: 0, max: chapters.length - 1, step: 1,
     text: `${said(picked)}, ${clock(picked?.start)}`, onChange: index => turnTo(index) });
-  if (!chapter) return null;
+  if (!chapter) return {};
 
   function choose(next: number) {
     if (next === selection.current) return;
@@ -140,6 +134,7 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
     at.current = Math.max(-2, Math.min(chapters.length + 1, at.current + by));
     drawn.setValue(drawnAt(at.current, chapters.length));
   }
+  function place() { line.current?.measureInWindow((_x, y) => setLineTop(y)); }
   function show(next: Mode) {
     originRef.current = current;
     setOrigin(current);
@@ -151,6 +146,7 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
     rolling.current = false;
     drawn.stopAnimation();
     drawn.setValue(current);
+    openedAt.current = Date.now();
     setMode(next);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     spring(bloom, 1, 'settle', { reduce: theme.reduceMotion }).start();
@@ -186,8 +182,8 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
   // Native gestures, not JS responders: the sheet's pull and the page's scroll are native too, and a native recognizer
   // takes a touch from a JS responder whatever it answers. These block both, so a drag that starts here stays here.
   function lineBegin() {
-    if (!seek) return;
-    if (modeRef.current === 'browse') { close(); return; }
+    if (!seek || modeRef.current === 'browse') return;
+    place();
     onActive?.(true);
     gesture.current = { last: 0, moved: false,
       hold: setTimeout(() => { if (gesture.current && modeRef.current === 'closed') show('drag'); }, HOLD_MS) };
@@ -201,7 +197,7 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
     setCancel(Math.abs(dx) > CANCEL_DX);
     roll((drag.last - dy) / STEP * pace(velocity));
     drag.last = dy;
-    climb.setValue(Math.min(0, dy));
+    climb.setValue(Math.max(Math.min(0, TOP + RISE + height - (lineTop ?? 0)), Math.min(0, dy)));
   }
   function lineEnd(canceledBySystem: boolean) {
     const drag = gesture.current;
@@ -245,22 +241,25 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
   const caption = { fontFamily: theme.fontFamily, fontSize: 13 * theme.scale };
   const maxScale = theme.large ? HEADER_SCALE : undefined;
 
-  return <View style={styles.anchor} {...guard} onLayout={event => setLeft(width / 2 - event.nativeEvent.layout.x - pillWidth / 2)}
-    onTouchStart={() => { if (outside) outside.current.inside = true; }}>
-    <GestureDetector gesture={linePan}><Animated.View accessible accessibilityRole="button"
-      accessibilityLabel={`now: ${said(chapter)}`}
-      accessibilityHint={seek ? 'Opens the chapters' : undefined}
-      accessibilityState={{ expanded: open, disabled: !seek }}
-      onAccessibilityTap={seek ? () => modeRef.current === 'closed' ? show('browse') : close() : undefined}
-      style={[styles.line, { opacity: animated.line }]}>
-      <Text numberOfLines={1} maxFontSizeMultiplier={maxScale} style={{ ...caption, color: theme.accent }}>now: {chapter.title}</Text>
-    </Animated.View></GestureDetector>
-    {mode === 'browse' && <Pressable accessible={false} onPress={() => close()} style={styles.outside} />}
-    {open && <GestureDetector gesture={wheelPan}><Animated.View {...adjustable} accessible={mode === 'browse'} accessibilityViewIsModal={mode === 'browse'}
+  return {
+    line: <View style={styles.anchor} {...guard}>
+      <GestureDetector gesture={linePan}><Animated.View ref={line} accessible accessibilityRole="button"
+        accessibilityLabel={`now: ${said(chapter)}`}
+        accessibilityHint={seek ? 'Opens the chapters' : undefined}
+        accessibilityState={{ expanded: open, disabled: !seek }}
+        onAccessibilityTap={seek ? () => { place(); show('browse'); } : undefined}
+        style={[styles.line, { opacity: animated.line }]}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={maxScale} style={{ ...caption, color: theme.accent }}>now: {chapter.title}</Text>
+      </Animated.View></GestureDetector>
+    </View>,
+    pill: open && lineTop !== undefined && <View pointerEvents={mode === 'browse' ? 'box-none' : 'none'} style={StyleSheet.absoluteFill}>
+    {/* While the pill is still blooming open it's smaller than it will be, so a quick flick can land past its edge. */}
+    {mode === 'browse' && <View style={StyleSheet.absoluteFill} onTouchStart={() => { if (Date.now() - openedAt.current > 400) close(); }} />}
+    <GestureDetector gesture={wheelPan}><Animated.View {...adjustable} accessible={mode === 'browse'} accessibilityViewIsModal={mode === 'browse'}
       accessibilityHint="Swipe up or down to choose, double tap to jump there" onAccessibilityTap={() => close(true)}
       onAccessibilityEscape={() => close()}
-      style={[styles.pill, { left, width: pillWidth, height, top: -RISE - height, transform: animated.pill }]}>
-      <GlassView isInteractive glassEffectStyle="regular" colorScheme={theme.dark ? 'dark' : 'light'}
+      style={[styles.pill, { left: (windowWidth - pillWidth) / 2, width: pillWidth, height, top: lineTop - RISE - height, transform: animated.pill }]}>
+      <GlassView isInteractive glassEffectStyle="regular" colorScheme={theme.dark ? 'dark' : 'light'} tintColor={theme.background + '99'}
         style={[StyleSheet.absoluteFill, { borderRadius: height / 2 }, !glass && { backgroundColor: theme.background + 'f2', borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border }]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.words, { borderRadius: height / 2, opacity: animated.words }]}>
         {chapters.map((item, index) => {
@@ -276,14 +275,14 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
         })}
       </Animated.View>
       </GlassView>
-    </Animated.View></GestureDetector>}
-  </View>;
+    </Animated.View></GestureDetector>
+    </View>,
+  };
 }
 
 const styles = StyleSheet.create({
   anchor: { flex: 1, alignItems: 'center', zIndex: 10 },
   line: { maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 4 },
-  outside: { position: 'absolute', top: -2000, bottom: -2000, left: -2000, right: -2000 },
   pill: { position: 'absolute' },
   words: { overflow: 'hidden' },
   row: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 9, paddingHorizontal: 28 },
