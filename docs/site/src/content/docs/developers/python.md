@@ -25,7 +25,9 @@ uvx plyrfm playlists create "night drive" trk_...
 the CLI writes those records to your own PDS, the same way the plyr.fm app
 does, and plyr.fm picks them up within seconds. uploads from the CLI are
 public; choose who can listen, or sell, on plyr.fm. it takes mp3, m4a, aac and
-wav up to 100 MB.
+wav up to 100 MB, and flac up to 1.5 GB. a flac goes to your PDS as it is, and
+plyr.fm makes the mp3 people hear. past 100 MB, or your PDS's own limit, plyr.fm
+keeps the only copy of the original.
 
 ## the SDK
 

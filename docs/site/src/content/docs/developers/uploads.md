@@ -13,6 +13,10 @@ the plyr.fm app's own upload code is the reference:
 [`packages/core/src/publishing`](https://tangled.org/plyr.fm/plyr.fm/tree/main/packages/core/src/publishing)
 (`upload-queue.ts` runs the steps below, `upload-transport.ts` talks to storage).
 
+in python, or from a shell, `plyrfm` already does all of this, flac included:
+`uvx plyrfm tracks upload song.flac "title"`. see
+[python and the command line](/developers/python/).
+
 ## sign in
 
 ask for plyr.fm's permission set in your OAuth scope:
