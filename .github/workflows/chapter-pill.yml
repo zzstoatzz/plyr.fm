@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   SHELL_COMMIT: 7d5d6cc7b125e4a21dc5a3f428a30a92956bc996
-  APP_COMMIT: 7da860cbd37d191ac2350fc24273767e196d6ac1
+  APP_COMMIT: 80c61f1cb585173fed43cc221bc51f2c3f76c617
   EXPO_PUBLIC_SITE_URL: https://plyr.fm
   LANG: en_US.UTF-8
   EXPO_NO_TELEMETRY: 1
@@ -20,8 +20,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: probe15, mac: macos-15, probe: '1', dark: '1', size: '', tests: test02Browse }
-          - { name: probe26, mac: macos-26, probe: '1', dark: '1', size: '', tests: test02Browse }
+          - { name: dark, mac: macos-26, dark: '1', size: '', tests: test01Hold test02Browse }
+          - { name: light, mac: macos-15, dark: '', size: '', tests: test01Hold test03Keep }
+          - { name: large, mac: macos-15, dark: '1', size: 'accessibility-extra-large', tests: test01Hold }
     steps:
       - name: the newest Xcode 26
         run: |
