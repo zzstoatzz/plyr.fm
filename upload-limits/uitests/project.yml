@@ -1,0 +1,20 @@
+name: Try
+options: { bundleIdPrefix: test.plyr }
+targets:
+  Host:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [Host]
+    settings: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO }
+  Try:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [Tests]
+    dependencies: [{ target: Host }]
+    settings: { GENERATE_INFOPLIST_FILE: YES, TEST_TARGET_NAME: Host, SWIFT_VERSION: "5.0" }
+schemes:
+  Try:
+    build: { targets: { Host: all, Try: [test] } }
+    test: { targets: [Try] }

@@ -1,0 +1,71 @@
+name: upload limits
+# temporary: builds the iPhone app for the simulator on a clean mac, tries big files as a made-up account that exists only inside the app, and photographs it
+on:
+  push:
+    branches: [try-iphone-77]
+    paths: ['upload-limits/**', '.github/workflows/upload-limits.yml']
+permissions:
+  contents: read
+env:
+  SHELL_COMMIT: 7d5d6cc7b125e4a21dc5a3f428a30a92956bc996
+  APP_COMMIT: edf5d4b99dd23e652a4a354d2c31908b35c9bce2
+  EXPO_PUBLIC_SITE_URL: https://plyr.fm
+  LANG: en_US.UTF-8
+  EXPO_NO_TELEMETRY: 1
+jobs:
+  try:
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: dark, mac: macos-26, dark: '1', size: '', tests: test01Big test02Small test03Refused test04Album }
+          - { name: large, mac: macos-26, dark: '', size: 'accessibility-extra-large', tests: test01Big test04Album }
+    steps:
+      - name: the newest Xcode 26
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
+          xcrun simctl list runtimes; echo "$X"
+      - uses: actions/checkout@v4
+      - name: get the app
+        run: |
+          git clone --filter=blob:none --no-tags https://tangled.org/plyr.fm/plyr.fm "$RUNNER_TEMP/plyr"
+          cd "$RUNNER_TEMP/plyr"; git checkout -q "$SHELL_COMMIT"; git log --oneline -1
+          for t in 1 2 3 4 5; do git checkout -q "$APP_COMMIT" && break; sleep 10; done; git checkout -q "$SHELL_COMMIT"
+          npm i -g bun; bun install --frozen-lockfile
+      - id: shell
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/shell
+          key: iphone-shell-${{ env.SHELL_COMMIT }}-team
+      - name: build it for the simulator
+        if: steps.shell.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/plyr/apps/ios"
+          node -e "const f='app.json',fs=require('fs'),j=JSON.parse(fs.readFileSync(f));j.expo.updates.enabled=false;fs.writeFileSync(f,JSON.stringify(j,null,2))"
+          npx expo prebuild --platform ios --no-install
+          (cd ios && pod install) | tail -5
+          cat ios/*/*.entitlements
+          W=$(ls -d ios/*.xcworkspace); S=$(basename "$W" .xcworkspace)
+          xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
+      - name: put this version's JavaScript in
+        env: { PROBE: '${{ matrix.probe }}' }
+        run: |
+          B=$(ls -d "$RUNNER_TEMP"/shell/*.app)
+          ./upload-limits/js.sh "$APP_COMMIT" "$B" "$RUNNER_TEMP/plain.app"
+      - name: build the tests
+        run: |
+          brew install -q xcodegen
+          (cd upload-limits/uitests && xcodegen)
+          xcodebuild build-for-testing -quiet -project upload-limits/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
+      - name: use it
+        run: DARK=${{ matrix.dark }} SIZE=${{ matrix.size }} ./upload-limits/drive.sh ${{ matrix.name }} "$RUNNER_TEMP/plain.app" ${{ matrix.tests }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: shots
+          retention-days: 1
