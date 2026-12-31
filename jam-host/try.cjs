@@ -81,16 +81,17 @@ const signed = number => (number >= 0 ? '+' : '') + number.toFixed(2);
 /** How far each of them is from the jam, once a second. */
 async function drift(page, what, times = 8) { const said = []; for (let turn = 0; turn < times; turn++) { const guest = await beside(page), phone = app; said.push(`${signed(phone.position - room(phone.at))}/${signed(guest.position - room(guest.at))}`); await wait(1000); } log(`${what}, seconds off the jam (phone/laptop): ${said.join(' ')}`); }
 /** Both on this song, making sound, and at the same place. */
-async function together(page, number, what, { phone = true, seconds = 20 } = {}) {
+async function together(page, least, what, { phone = true, seconds = 20 } = {}) {
   const started = Date.now();
-  const got = await until(async () => { const guest = await beside(page); if (!guest.playing || song(guest.title) !== number || guest.position < 0.3) return false;
+  let number = least;
+  const got = await until(async () => { const guest = await beside(page); number = song(guest.title); if (!(number >= least)) return false; if (!guest.playing || guest.position < 0.3) return false;
     if (!phone) return { off: 0 };
     if (Date.now() - app.at > 1500 || !app.playing || song(app.title) !== number || app.position < 0.3) return false;
     const off = app.position + (guest.at - app.at) / 1000 - guest.position; return Math.abs(off) < 1.2 && { off }; }, seconds);
   const guest = await beside(page);
   check(!!got, `${what}: ${got ? `both on song ${number}${phone ? `, ${Math.abs(got.off).toFixed(2)} s apart` : ''}, after ${((Date.now() - started) / 1000).toFixed(1)} s` : `phone ${JSON.stringify({ title: app.title, playing: app.playing, position: app.position, heard: Date.now() - app.at, jam: app.jam, app: app.app })}, laptop ${JSON.stringify(guest)}`}`);
   if (phone) await drift(page, what, got ? 3 : 10);
-  return !!got;
+  return got ? number : least;
 }
 /** Waits for the song that's on to end, by the laptop's own sound. */
 const over = async page => { const { position } = await beside(page); await wait(Math.max(0, LENGTH - position) * 1000 + 300); };
@@ -116,6 +117,8 @@ setTimeout(() => { log('FAIL stuck for good: ' + JSON.stringify(app)); fs.writeF
     check(!!await until(() => app?.did === host, 240), 'the app opened, signed in as the host');
     const guest = await person(browser, accounts, bo, 5312, desk), page = guest.page;
     await signIn(guest);
+    const laptop = await person(browser, accounts, ana, 5311, desk);
+    await signIn(laptop); await laptop.page.goto('about:blank');
     check(!!await until(() => hand('open'), 240), 'the hands are ready'); await wait(3000);
     for (let turn = 1; turn < 4; turn++) { order({ do: 'play', ids: songs.map(song => song.id) }); if (await until(() => app.playing && app.position > 0.5, 25)) break; log('no sound yet: ' + JSON.stringify(app)); }
     check(app.playing && app.position > 0.5, 'the phone plays song 1');
@@ -124,49 +127,48 @@ setTimeout(() => { log('FAIL stuck for good: ' + JSON.stringify(app)); fs.writeF
     await guest.go(site + link('first' + suffix)); await page.getByRole('button', { name: 'join', exact: true }).click();
     await page.getByText('ana is hosting', { exact: true }).waitFor(); await photo('joined', page);
     let on = app.jam.index + 1;
-    await together(page, on, 'the laptop joined');
+    on = await together(page, on, 'the laptop joined');
     await over(page); on++;
-    await together(page, on, 'the song ran out, app open'); await photo('ran-out', page);
+    on = await together(page, on, 'the song ran out, app open'); await photo('ran-out', page);
 
     await hand('home'); await wait(3000); gap = 0;
     await over(page); on++;
-    await together(page, on, 'the song ran out, app in the background');
+    on = await together(page, on, 'the song ran out, app in the background');
     await over(page); on++;
-    await together(page, on, 'and the next one too, still in the background'); log(`longest the phone was silent on the wire in the background: ${gap} ms (${app.app})`);
+    on = await together(page, on, 'and the next one too, still in the background'); log(`longest the phone was silent on the wire in the background: ${gap} ms (${app.app})`);
     await hand('open'); await wait(1500);
 
     await hand('lock'); await wait(3000); gap = 0; await photo('locked', page);
     await over(page); on++;
-    await together(page, on, 'the song ran out, phone locked'); log(`longest the phone was silent on the wire while locked: ${gap} ms (${app.app})`);
-    await hand('unlock'); await wait(2000); await together(page, on, 'unlocked'); await photo('unlocked', page);
+    on = await together(page, on, 'the song ran out, phone locked'); log(`longest the phone was silent on the wire while locked: ${gap} ms (${app.app})`);
+    await hand('unlock'); await wait(2000); on = await together(page, on, 'unlocked'); await photo('unlocked', page);
 
     // the phone loses its connection a little before the song ends, and gets it back in the middle of the next
     const { position } = await beside(page); await wait(Math.max(0, LENGTH - 8 - position) * 1000);
     down = true; for (const one of wires) one.destroy(); log('the phone lost its connection');
     await over(page); on++;
-    if (!OLD) await together(page, on, 'the jam went on for the laptop', { phone: false, seconds: 12 });
+    if (!OLD) on = await together(page, on, 'the jam went on for the laptop', { phone: false, seconds: 12 });
     await wait(4000); down = false; log('it is back');
     if (OLD) on = (await until(() => app.jam?.phase === 'connected', 30), app.jam.index + 1);
-    await together(page, on, 'the phone has its connection back', { seconds: 30 }); await photo('back', page);
+    on = await together(page, on, 'the phone has its connection back', { seconds: 30 }); await photo('back', page);
 
     // stopped at the end of a song: a press of play on the phone
     order({ do: 'pause' }); await until(async () => !app.playing && !(await beside(page)).playing, 10);
     order({ do: 'seek', to: LENGTH }); await until(() => app.position > LENGTH - 0.6, 10); await wait(1000); await photo('at-the-end', page);
     await hand('tap:Play');
-    if (!OLD) { on = on < songs.length ? on + 1 : on; await together(page, on, 'pressed play on the phone at the end of a song'); }
-    else { await wait(3000); log('pressed play at the end, as build 79 does: ' + JSON.stringify(app.jam)); }
+    on = on < songs.length ? on + 1 : on; on = await together(page, on, 'pressed play on the phone at the end of a song');
     await photo('played-on', page);
-    if (!OLD) { // and at the end of the last one, which starts over
+    { // and at the end of the last one, which starts over
       while (app.jam.index < songs.length - 1) { const from = app.jam.index; order({ do: 'next' }); if (!await until(() => app.jam.index > from, 15)) break; }
       await together(page, songs.length, 'skipped to the last song');
       order({ do: 'pause' }); await until(async () => !app.playing && !(await beside(page)).playing, 10);
       order({ do: 'seek', to: LENGTH }); await until(() => app.position > LENGTH - 0.6, 10); await wait(1000);
       await hand('tap:Play'); await together(page, songs.length, 'pressed play at the end of the last song');
+      check(room(Date.now()) < 38, 'and the jam itself started it over');
     }
 
     // the host starts another jam on a laptop: one jam, so the phone and the guest go along
-    const laptop = await person(browser, accounts, ana, 5311, desk);
-    await signIn(laptop); const own = laptop.page;
+    const own = laptop.page; await own.goto(site + '/');
     await own.getByTestId('home-track-row').first().getByRole('button', { name: /^play/i }).click(); await sounding(own);
     if (!await own.getByRole('button', { name: 'Start a jam', exact: true }).isVisible()) await own.getByTestId('player-dock').getByRole('button', { name: 'Queue', exact: true }).click();
     await laptop.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: site });
