@@ -12,7 +12,7 @@ const { tracks } = require(scripts + '/fixture-catalog.cjs');
 const { method, names, trackIdFromUri } = require(scripts + '/xrpc-fixture.cjs');
 const LENGTH = 40;
 const wait = ms => new Promise(done => setTimeout(done, ms));
-const songs = tracks.slice(0, 8).map(track => ({ ...track, metadata: { ...track.metadata, title: 'song ' + track.metadata.title.match(/number (\d+)/)[1] }, record: { ...track.record, cid: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae' } }));
+const songs = tracks.map(track => ({ ...track, metadata: { ...track.metadata, title: 'song ' + track.metadata.title.match(/number (\d+)/)[1] }, record: { ...track.record, cid: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae' } }));
 // a tone, so there is something to hear
 const rate = 22050, audio = Buffer.alloc(44 + rate * LENGTH * 2);
 audio.write('RIFF', 0); audio.writeUInt32LE(audio.length - 8, 4); audio.write('WAVEfmt ', 8); audio.writeUInt32LE(16, 16); audio.writeUInt16LE(1, 20); audio.writeUInt16LE(1, 22);
@@ -74,17 +74,22 @@ let picture = 0;
 const photo = async (name, page) => { try { execFileSync('xcrun', ['simctl', 'io', device, 'screenshot', `${shots}/${String(++picture).padStart(2, '0')}-${name}-phone.png`], { stdio: 'ignore', timeout: 20000 }); } catch { /* without a phone */ } await page?.screenshot({ path: `${shots}/${String(picture).padStart(2, '0')}-${name}-laptop.png`, timeout: 15000 }).catch(() => {}); };
 /** What the browser plays, and how far it is from the phone right now. */
 const beside = page => page.evaluate(() => { const on = window.jamAudio.find(item => !item.paused); return { at: Date.now(), playing: !!on, position: (on ?? window.jamAudio.at(-1))?.currentTime ?? 0, title: document.querySelector('[data-testid="player-dock"] .title, [data-testid="player-dock"]')?.innerText.split('\n')[0] }; });
-const phoneNow = () => app.position + (app.playing ? (Date.now() - app.at) / 1000 : 0);
-const title = number => 'song ' + number;
+const song = said => Number(/(?:song|number) (\d+)/.exec(said ?? '')?.[1]);
+/** Where the service has the jam at a time: everything here runs on one clock. */
+const room = at => { const jam = app.jam; return jam ? Math.min(LENGTH, (jam.from + (jam.playing ? at - jam.since : 0)) / 1000) : NaN; };
+const signed = number => (number >= 0 ? '+' : '') + number.toFixed(2);
+/** How far each of them is from the jam, once a second. */
+async function drift(page, what, times = 8) { const said = []; for (let turn = 0; turn < times; turn++) { const guest = await beside(page), phone = app; said.push(`${signed(phone.position - room(phone.at))}/${signed(guest.position - room(guest.at))}`); await wait(1000); } log(`${what}, seconds off the jam (phone/laptop): ${said.join(' ')}`); }
 /** Both on this song, making sound, and at the same place. */
 async function together(page, number, what, { phone = true, seconds = 20 } = {}) {
   const started = Date.now();
-  const got = await until(async () => { const guest = await beside(page); if (!guest.playing || !guest.title?.startsWith(title(number)) || guest.position < 0.3) return false;
+  const got = await until(async () => { const guest = await beside(page); if (!guest.playing || song(guest.title) !== number || guest.position < 0.3) return false;
     if (!phone) return { off: 0 };
-    if (Date.now() - app.at > 1500 || !app.playing || app.title !== title(number) || app.position < 0.3) return false;
+    if (Date.now() - app.at > 1500 || !app.playing || song(app.title) !== number || app.position < 0.3) return false;
     const off = app.position + (guest.at - app.at) / 1000 - guest.position; return Math.abs(off) < 1.2 && { off }; }, seconds);
   const guest = await beside(page);
-  check(!!got, `${what}: ${got ? `both on ${title(number)}${phone ? `, ${Math.abs(got.off).toFixed(2)} s apart` : ''}, after ${((Date.now() - started) / 1000).toFixed(1)} s` : `phone ${JSON.stringify({ title: app.title, playing: app.playing, position: app.position, heard: Date.now() - app.at, jam: app.jam, app: app.app })}, laptop ${JSON.stringify(guest)}`}`);
+  check(!!got, `${what}: ${got ? `both on song ${number}${phone ? `, ${Math.abs(got.off).toFixed(2)} s apart` : ''}, after ${((Date.now() - started) / 1000).toFixed(1)} s` : `phone ${JSON.stringify({ title: app.title, playing: app.playing, position: app.position, heard: Date.now() - app.at, jam: app.jam, app: app.app })}, laptop ${JSON.stringify(guest)}`}`);
+  if (phone) await drift(page, what, got ? 3 : 10);
   return !!got;
 }
 /** Waits for the song that's on to end, by the laptop's own sound. */
@@ -111,8 +116,9 @@ setTimeout(() => { log('FAIL stuck for good: ' + JSON.stringify(app)); fs.writeF
     check(!!await until(() => app?.did === host, 240), 'the app opened, signed in as the host');
     const guest = await person(browser, accounts, bo, 5312, desk), page = guest.page;
     await signIn(guest);
-    order({ do: 'play', ids: songs.map(song => song.id) });
-    check(!!await until(() => app.playing && app.position > 0.5, 40), 'the phone plays song 1');
+    check(!!await until(() => hand('open'), 240), 'the hands are ready'); await wait(3000);
+    for (let turn = 1; turn < 4; turn++) { order({ do: 'play', ids: songs.map(song => song.id) }); if (await until(() => app.playing && app.position > 0.5, 25)) break; log('no sound yet: ' + JSON.stringify(app)); }
+    check(app.playing && app.position > 0.5, 'the phone plays song 1');
     order({ do: 'jam', key: 'first' + suffix });
     check(!!await until(() => app.jam?.phase === 'connected' && app.jam.playing, 30), 'the phone hosts a jam');
     await guest.go(site + link('first' + suffix)); await page.getByRole('button', { name: 'join', exact: true }).click();
@@ -150,6 +156,13 @@ setTimeout(() => { log('FAIL stuck for good: ' + JSON.stringify(app)); fs.writeF
     if (!OLD) { on = on < songs.length ? on + 1 : on; await together(page, on, 'pressed play on the phone at the end of a song'); }
     else { await wait(3000); log('pressed play at the end, as build 79 does: ' + JSON.stringify(app.jam)); }
     await photo('played-on', page);
+    if (!OLD) { // and at the end of the last one, which starts over
+      while (app.jam.index < songs.length - 1) { const from = app.jam.index; order({ do: 'next' }); if (!await until(() => app.jam.index > from, 15)) break; }
+      await together(page, songs.length, 'skipped to the last song');
+      order({ do: 'pause' }); await until(async () => !app.playing && !(await beside(page)).playing, 10);
+      order({ do: 'seek', to: LENGTH }); await until(() => app.position > LENGTH - 0.6, 10); await wait(1000);
+      await hand('tap:Play'); await together(page, songs.length, 'pressed play at the end of the last song');
+    }
 
     // the host starts another jam on a laptop: one jam, so the phone and the guest go along
     const laptop = await person(browser, accounts, ana, 5311, desk);

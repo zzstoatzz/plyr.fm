@@ -51,13 +51,14 @@ export function RigWire() {
       if (said.do === 'open') router.push(said.path);
       if (said.do === 'pause') player.setPlaying(false);
       if (said.do === 'seek') player.seek(said.to);
+      if (said.do === 'next') player.next();
       if (said.do === 'leave') player.leaveJam();
     };
     void (async () => {
       while (!stopped) {
         const { player, clock } = now.current, jam = player.jam;
         const state = { at: Date.now(), did: getAuth().did, app: AppState.currentState, title: player.current?.metadata.title, playing: player.isPlaying(), position: clock.get(), error: player.error,
-          jam: jam && { key: jam.key, phase: jam.phase, error: jam.error, people: jam.here?.count, index: jam.state?.index, playing: jam.state?.playing, occurrence: jam.state?.occurrence }, problems: problems.splice(0) };
+          jam: jam && { key: jam.key, phase: jam.phase, error: jam.error, people: jam.here?.count, index: jam.state?.index, playing: jam.state?.playing, occurrence: jam.state?.occurrence, from: jam.state?.positionMs, since: jam.state?.updatedAtMs }, problems: problems.splice(0) };
         try {
           const answer = await fetch('http://localhost:5299/app', { method: 'POST', body: JSON.stringify(state) });
           for (const said of await answer.json()) await run(said).catch(error => { problems.push(said.do + ': ' + String(error?.message ?? error)); });

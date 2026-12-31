@@ -56,7 +56,7 @@ jobs:
       - name: build the site
         run: |
           cd "$RUNNER_TEMP/web"; bun install --frozen-lockfile > /dev/null
-          sed -i '' -e 's/duration_seconds: 120 + index \* 31/duration_seconds: 40/' -e 's/8000 \* 240 \* 2/8000 * 40 * 2/' apps/web/scripts/fixture-catalog.cjs
+          sed -i '' -e 's/duration_seconds: 120 + index \* 31/duration_seconds: 40/' -e 's/length: 9 }/length: 14 }/' -e 's/8000 \* 240 \* 2/8000 * 40 * 2/' apps/web/scripts/fixture-catalog.cjs
           grep -c 'duration_seconds: 40\|8000 \* 40 \* 2' apps/web/scripts/fixture-catalog.cjs
           cd apps/web; bun run build > "$RUNNER_TEMP/web.log" 2>&1 || { tail -20 "$RUNNER_TEMP/web.log"; exit 1; }
           npx playwright install chromium | tail -1
@@ -92,7 +92,7 @@ jobs:
         run: ./jam-host/drive.sh "$RUNNER_TEMP/new.app"
         env:
           PART: ${{ matrix.part }}
-          SONGS: 8
+          SONGS: 14
       - if: always()
         uses: actions/upload-artifact@v4
         with:

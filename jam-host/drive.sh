@@ -11,12 +11,11 @@ sleep 4; curl -s localhost:5197/xrpc/com.atproto.server.describeServer; echo
 date; U=$(xcrun simctl create "try" "iPhone 17 Pro" "$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-26-[0-9]+' | sort -V | tail -1)")
 xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null
 date; xcrun simctl install "$U" "$1"; sleep 20; date
-xcrun simctl io "$U" recordVideo --codec h264 --force shots/film.mp4 > /dev/null 2>&1 & V=$!
 BACKEND="$RUNNER_TEMP/bin/plyr-backend" DIST="$RUNNER_TEMP/web/apps/web/build" node jam-host/try.cjs "$RUNNER_TEMP/web" "$PWD/shots" "$U" > shots/try.log 2>&1 & T=$!
 xcodebuild test-without-building -project jam-host/uitests/Try.xcodeproj -scheme Try -destination "id=$U" -derivedDataPath "$RUNNER_TEMP/uidd" -only-testing:Try/TryTests/test70Hands > shots/hands.log 2>&1 &
 tail -n +1 -F shots/try.log 2>/dev/null | grep --line-buffered '^TRY' &
-wait $T; kill -INT $V; sleep 2
+wait $T
 grep -q "^TRY" shots/try.log || tail -20 shots/try.log; pkill -f "tail -n +1 -F" || true
-ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i plyr || echo "no crash reports"
+uptime; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i plyr || echo "no crash reports"
 (xcrun simctl shutdown "$U" & P=$!; (sleep 30; kill $P 2>/dev/null) & wait $P)
 grep -q "ALL PASSED" shots/result.txt
