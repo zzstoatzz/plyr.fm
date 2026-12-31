@@ -5,7 +5,7 @@ import { createJamCleanup, STARTING_MS, type HostedJam } from '../src/jam-cleanu
 
 const did = 'did:plc:host', now = Date.UTC(2026, 11, 31, 5);
 const config = createAuthConfig();
-const { sweep } = createJamCleanup(config);
+const cleanup = createJamCleanup(config), { sweep } = cleanup;
 
 function tid(ms: number) {
   let value = BigInt(ms) * 1000n << 10n, text = '';
@@ -33,49 +33,84 @@ function host(spaces: Record<string, string | undefined>, { pageSize = 100, refu
   } };
   return { deleted, account: { did, agent, jamEnding: true } as const };
 }
-const says = (jam: HostedJam) => async () => jam;
-const clock = { now: () => now };
+const says = (jam: HostedJam) => ({ now: () => now, hosted: async () => jam });
 
 test('every jam but the one on now goes, across pages', async () => {
   const { account, deleted } = host({ a: old, b: old, c: old, d: old }, { pageSize: 2 });
-  assert.equal(await sweep(account, says('c'), clock), 3);
+  assert.equal(await sweep(account, says('c')), 3);
   assert.deepEqual(deleted, ['a', 'b', 'd']);
 });
 
 test('no jam on now: all of them go', async () => {
   const { account, deleted } = host({ a: old, b: old });
-  await sweep(account, says(null), clock);
+  await sweep(account, says(null));
   assert.deepEqual(deleted, ['a', 'b']);
 });
 
 test('a service that cannot say, or fails, deletes nothing', async () => {
   const { account, deleted } = host({ a: old, b: old });
-  assert.equal(await sweep(account, says(undefined), { ...clock, ended: 'a' }), 0);
-  await assert.rejects(sweep(account, async () => { throw new Error('offline'); }, clock));
+  assert.equal(await sweep(account, { ...says(undefined), ended: 'a' }), 0);
+  await assert.rejects(sweep(account, { ...says(null), hosted: async () => { throw new Error('offline'); } }));
   assert.deepEqual(deleted, []);
 });
 
 test('a space that may belong to a jam still starting stays, unless this app saw it end', async () => {
   const { account, deleted } = host({ starting: young, blank: undefined, over: young });
-  await sweep(account, says(null), { ...clock, ended: 'over' });
+  await sweep(account, { ...says(null), ended: 'over' });
   assert.deepEqual(deleted, ['over']);
 });
 
 test('a jam this app thought was over stays when the service says it is on', async () => {
   const { account, deleted } = host({ a: young });
-  await sweep(account, says('a'), { ...clock, ended: 'a' });
+  await sweep(account, { ...says('a'), ended: 'a' });
   assert.deepEqual(deleted, []);
 });
 
 test('a session without the permission asks for nothing', async () => {
   const account = { did, jamEnding: false, agent: { handle: () => assert.fail('no request') } } as const;
-  assert.equal(await sweep(account, () => assert.fail('no question'), clock), 0);
+  assert.equal(await sweep(account, { hosted: () => assert.fail('no question') }), 0);
 });
 
 test('it stops when the account changes', async () => {
   const { account, deleted } = host({ a: old, b: old });
-  await sweep(account, says(null), { ...clock, still: () => deleted.length === 0 });
+  await sweep(account, { ...says(null), still: () => deleted.length === 0 });
   assert.deepEqual(deleted, ['a']);
+});
+
+test('only a clear answer from the service counts', async t => {
+  const agent = { handle: async (path: string) => { assert.match(path, /lxm=fm\.plyr\.next\.jam\.join/); return Response.json({ token: 'signed' }); } };
+  const answers: [() => Response, HostedJam][] = [
+    [() => Response.json({ state: 'hosting', key: 'a' }), 'a'], [() => Response.json({ state: 'none' }), null], [() => Response.json({ state: 'unknown' }), undefined],
+    [() => Response.json({ state: 'hosting' }), undefined], [() => Response.json({ state: 'new' }), undefined], [() => Response.json({}), undefined],
+    [() => Response.json({ state: 'none' }, { status: 503 }), undefined], [() => new Response('not found', { status: 404 }), undefined], [() => { throw new Error('offline'); }, undefined]
+  ];
+  for (const [answer, means] of answers) {
+    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+      assert.ok(String(url).endsWith('/v1/jams/hosting'));
+      assert.deepEqual(JSON.parse(String(init.body)), { serviceToken: 'signed' });
+      return answer();
+    });
+    assert.equal(await cleanup.hostedJam({ agent }), means);
+  }
+});
+
+test('it runs at sign-in, and when a jam hosted here is over, but not for someone else’s jam', async t => {
+  const { account, deleted } = host({ mine: young, before: old });
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ state: 'none' }));
+  const handle = account.agent.handle;
+  account.agent.handle = async (path, init) => path.includes('getServiceAuth') ? Response.json({ token: 'signed' }) : handle(path, init);
+  const settle = () => new Promise(done => setTimeout(done, 20));
+  const watching = cleanup.watch(() => account, undefined, 0);
+  watching.account(); watching.account();
+  await settle();
+  assert.deepEqual(deleted, ['before']);
+  watching.jam({ host: 'did:plc:else', key: 'theirs' }); watching.jam({ host: did, key: 'mine' }); watching.jam({ host: did, key: 'mine' });
+  await settle();
+  assert.deepEqual(deleted, ['before']);
+  watching.jam(undefined);
+  await settle();
+  assert.deepEqual(deleted, ['before', 'mine']);
 });
 
 test('only a grant to delete the account’s own jam spaces counts', () => {

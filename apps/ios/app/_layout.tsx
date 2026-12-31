@@ -14,6 +14,7 @@ import { RadioPlayback, RadioProvider } from '../src/radio-session';
 import { PlayerBar } from '../src/PlayerBar';
 import { Toasts } from '../src/Toasts';
 import { JamArrivals, JamWatchHost } from '../src/jam/JamArrivals';
+import { EndedJamsHost } from '../src/jam/EndedJams';
 import { SleepTimerHost } from '../src/sleep-timer';
 import { SpeedLogHost } from '../src/speed-log/SpeedLogHost';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -55,6 +56,7 @@ export default function RootLayout() {
           <LegacyGatedHost />
           <SiriHost />
           <JamWatchHost />
+          <EndedJamsHost />
           <TermsHost />
           <RadioPlayback><SleepTimerHost /></RadioPlayback>
         </RadioProvider>
