@@ -14,13 +14,14 @@ env:
   EXPO_NO_TELEMETRY: 1
 jobs:
   try:
-    runs-on: macos-15
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: probe, probe: '1', dark: '1', size: '', tests: test02Browse }
+          - { name: probe15, mac: macos-15, probe: '1', dark: '1', size: '', tests: test02Browse }
+          - { name: probe26, mac: macos-26, probe: '1', dark: '1', size: '', tests: test02Browse }
     steps:
       - name: the newest Xcode 26
         run: |

@@ -28,6 +28,19 @@ edit('apps/ios/src/NowPlaying.tsx', [
 }
 /** the jam button while`],
 ]);
+if (process.env.PROBE) {
+  // where does Apple's glass draw on this page?
+  const box = (name, y) => `<GlassView glassEffectStyle="regular" colorScheme="dark" style={{ position: 'absolute', left: 60, width: 220, height: 36, borderRadius: 18, top: ${y} }}><Text style={{ color: 'red' }}>${name}</Text></GlassView>`;
+  edit('apps/ios/src/NowPlaying.tsx', [
+    ["import { Coachmark } from './Coachmark';", "import { Coachmark } from './Coachmark';\nimport { GlassView } from 'expo-glass-effect';"],
+    ['<PullRoot>{sheet}</PullRoot><FingerDot />', '<PullRoot>{sheet}</PullRoot><FingerDot />' + box('A root', 130) + '{wheelActive && ' + box('H root late', 170) + '}'],
+    ['<Animated.View {...dismiss.contentStartHandlers}', '<View pointerEvents="none" style={{ position: "absolute", zIndex: 9, left: 0, top: 0 }}>' + box('B content', 210) + '</View><Animated.View {...dismiss.contentStartHandlers}'],
+    ['<Animated.View testID="now-playing-artwork" style={[styles.art, artCarried]}>', '<View pointerEvents="none" style={{ position: "absolute", zIndex: 9, left: 0, top: 180 }}>' + box('C scroll', 0) + '</View><Animated.View testID="now-playing-artwork" style={[styles.art, artCarried]}>'],
+  ]);
+  edit('apps/ios/src/ChapterWheel.tsx', [
+    ["    {mode === 'browse' && <Pressable", '    ' + box('D anchor', -200) + "<Animated.View pointerEvents='none' style={{ position: 'absolute', left: 0, right: 0, top: 0, transform: [{ scale: 0.98 }] }}>" + box('E scaled', -240) + "</Animated.View>{open && " + box('F late', -280) + "}{open && <Animated.View pointerEvents='none' style={{ position: 'absolute', left: 0, right: 0, top: 0, transform: animated.pill }}>" + box('G late moved', -160) + "</Animated.View>}\n    {mode === 'browse' && <Pressable"],
+  ]);
+}
 N
 [ "${SIGNED:-}" ] && node "$GITHUB_WORKSPACE/chapter-pill/signed.mjs"
 cd apps/ios; O="$RUNNER_TEMP/js"; rm -rf "$O"; mkdir -p "$O"
