@@ -1018,6 +1018,17 @@ test "a file is served exactly while a public track may use it" {
     var waiting_still = (try pool.row("SELECT count(*) FROM plyr_catalog.track_files WHERE NOT proven AND record_uri IN ('at://did:eve/c/5', 'at://did:eve/c/6')", .{})).?;
     try std.testing.expectEqual(@as(i64, 0), try waiting_still.get(i64, 0));
     try waiting_still.deinit();
+
+    // a song still at one of the first buckets' addresses plays from ours, so it is served there
+    try f.publish("did:a", "first", "https://pub-841ec0f5a7854eaab01292d44aca4820.r2.dev/audio/00112233445566ff.m4a", null);
+    try f.sweep();
+    try std.testing.expect(!fake.open("old/00112233445566ff.m4a"));
+    _ = try pool.exec(@embedFile("migration_0098_first_buckets"), .{});
+    try f.sweep();
+    try std.testing.expect(fake.open("old/00112233445566ff.m4a"));
+    try f.delete("did:a", "first");
+    try f.sweep();
+    try std.testing.expect(!fake.open("old/00112233445566ff.m4a"));
 }
 
 fn deleted(pool: *pg.Pool, file: []const u8) !bool {

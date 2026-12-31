@@ -11,6 +11,10 @@ const Rewrite = struct { from: []const u8, to: []const u8 };
 
 const rewrites = [_]Rewrite{
     .{ .from = "https://pub-d4ed8a1e39d44dac85263d86ad5676fd.r2.dev/", .to = "https://audio.plyr.fm/" },
+    .{ .from = "https://pub-841ec0f5a7854eaab01292d44aca4820.r2.dev/", .to = "https://audio.plyr.fm/" },
+    .{ .from = "https://pub-154b70b3121149eda0cf1ccbae78cb33.r2.dev/", .to = "https://audio.plyr.fm/" },
+    .{ .from = "https://pub-80e6615af1414078a77a2b477d915b15.r2.dev/", .to = "https://audio.plyr.fm/" },
+    .{ .from = "https://pub-0a0a2e70496c461581c9fafb442b269d.r2.dev/", .to = "https://audio.plyr.fm/" },
     .{ .from = "https://pub-7ea7ea9a6f224f4f8c0321a2bb008c5a.r2.dev/", .to = "https://images.plyr.fm/" },
     .{ .from = "https://pub-308b393655d9474fa790a0ff4200a3ca.r2.dev/", .to = "https://images.plyr.fm/" },
     .{ .from = "https://pub-148bea22ba8645d5b056ad9980e6f752.r2.dev/", .to = "https://images.plyr.fm/" },
