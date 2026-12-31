@@ -34,6 +34,7 @@ export const {
   JAM_SCOPE_PARTS,
   hasSyncGrant,
   hasJamGrant,
+  hasJamEndGrant,
   BASE_SCOPE_PARTS,
   SYNC_SCOPE_PARTS,
   SCOPE_PARTS,

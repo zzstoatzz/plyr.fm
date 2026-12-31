@@ -22,13 +22,13 @@ module.exports = async function themeBoot(browser, origin) {
         requestAnimationFrame(frame);
       })();
     });
-    let release;
+    let release, client = 0;
     const held = new Promise(resolve => { release = resolve; });
     await page.route(origin + '/_app/immutable/chunks/*.js', async route => {
       const response = await route.fetch();
       const body = await response.text();
-      // the oauth client: the only large chunk that restores a session
-      if (body.length > 100_000 && body.includes('initRestore')) await held;
+      // the oauth client: the chunk that defines initRestore, not the ones that call it
+      if (/async initRestore\(/.test(body)) { client++; await held; }
       await route.fulfill({ response, body });
     });
     await page.goto(origin);
@@ -36,6 +36,7 @@ module.exports = async function themeBoot(browser, origin) {
     await page.waitForTimeout(400);
     const restoring = await page.evaluate(() => window.__themeFrames);
     assert.deepEqual(restoring, ['dark ' + dark], 'the theme on screen holds while the session restores: ' + restoring.join(' → '));
+    assert.equal(client, 1, 'the sign-in library is held back');
     release();
     // no session to restore: the signed-out prefs (light) take over once auth settles
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
