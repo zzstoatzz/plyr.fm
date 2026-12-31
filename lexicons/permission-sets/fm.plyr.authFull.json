@@ -158,6 +158,21 @@
         {
           "type": "permission",
           "resource": "space",
+          "spaceType": "fm.plyr.next.jam",
+          "authority": "self",
+          "collection": [
+            "fm.plyr.next.jamState"
+          ],
+          "action": [
+            "delete"
+          ],
+          "manage": [
+            "delete"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
           "spaceType": "fm.plyr.privateMedia",
           "authority": "self",
           "skey": "self",
