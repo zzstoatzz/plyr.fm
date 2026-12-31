@@ -4,7 +4,7 @@
   import { pointAtVersion, readTrackVersions, versionFile, type TrackVersion, type TrackVersions } from '@plyr/next-core/publishing/track-versions';
   import type { auth } from '$lib/auth';
   import { authConfig } from '$lib/auth-config';
-  import { fileSize } from '$lib/media/format';
+  import { fileSize } from '@plyr/next-core/file-size';
   import { createPds } from '$lib/pds';
   import { player } from '$lib/player.svelte';
   import { toast } from '$lib/toast.svelte';

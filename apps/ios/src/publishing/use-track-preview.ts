@@ -7,7 +7,7 @@ import { usePlayback } from '../playback';
 export const previewBars = 56;
 
 /**
- * Plays one file at a time before it is uploaded, so a person can tell recordings apart. Each file's waveform fills
+ * Plays one file at a time before it is uploaded, or an earlier version of a track, so a person can tell recordings apart. Each file's waveform fills
  * in from the live audio as it plays (there is no way to read the whole shape without decoding it first), and
  * stays for that file once heard. Starting a preview pauses whatever the app is playing.
  */
@@ -67,6 +67,7 @@ export function useTrackPreview() {
     playing: !!current && status.playing,
     time: current ? status.currentTime : 0,
     duration: current ? status.duration : 0,
+    error: current ? status.error : null,
     wave: (id: string) => waves.current.get(id),
     toggle,
     stop

@@ -14,6 +14,7 @@ const playerSurfaces = new Map([
   ['apps/web/src/routes/(app)/+layout.svelte', 'the space bar shortcut'],
   ['apps/web/src/lib/publishing/AudioPreview.svelte', 'an upload preview with its own audio element'],
   ['apps/web/src/lib/catalog/TrackVersions.svelte', 'earlier versions of a track, with their own audio element'],
+  ['apps/ios/src/publishing/TrackVersions.tsx', 'earlier versions of a track, with their own player'],
   ['apps/ios/src/NowPlaying.tsx', 'the now playing sheet'],
   ['apps/ios/src/PlayerBar.tsx', 'the dock transport'],
   ['apps/ios/src/QueueContent.tsx', 'the queue, whose hero is the current track'],
