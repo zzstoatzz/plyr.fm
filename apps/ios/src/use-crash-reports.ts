@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { reportCrash } from './api-client';
+import { sendKeptProblems } from './playback-problem-report';
 import { forgetCrash, savedCrashes } from './saved-crashes';
 
 let sending = false;
@@ -18,11 +19,11 @@ async function send() {
   } finally { sending = false; }
 }
 
-/** Sends saved crashes at launch and whenever the app is left or reopened. */
+/** Sends saved crashes and failed plays at launch and whenever the app is left or reopened. */
 export function useCrashReports() {
   useEffect(() => {
-    void send();
-    const change = AppState.addEventListener('change', () => { void send(); });
+    void send(); sendKeptProblems();
+    const change = AppState.addEventListener('change', () => { void send(); sendKeptProblems(); });
     return () => change.remove();
   }, []);
 }
