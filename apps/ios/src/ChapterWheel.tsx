@@ -8,7 +8,7 @@ import { useAppearance } from './appearance';
 import { useAdjustable } from './behaviors/use-adjustable';
 import { STEP, clampTo, drawnAt, pace, restsOn } from './chapter-reel';
 import { HEADER_SCALE, Text } from './Text';
-import { fade, fades, spring } from './motion';
+import { fade, spring } from './motion';
 
 const HOLD_MS = 140;
 const CANCEL_DX = 90;
@@ -43,8 +43,6 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
   const [mode, setModeState] = useState<Mode>('closed');
   const [selected, setSelected] = useState(current);
   const [origin, setOrigin] = useState(current);
-  // The glass has to be on screen before it can form, so it starts as nothing and is asked for a frame later.
-  const [formed, setFormed] = useState(false);
   // Handlers read these refs, not render state: a release can land before the render a move asked for.
   const modeRef = useRef<Mode>('closed');
   const cancelRef = useRef(false);
@@ -60,6 +58,8 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
   const bloom = useRef(new Animated.Value(0)).current;
   const words = useRef(new Animated.Value(0)).current;
   const dim = useRef(new Animated.Value(1)).current;
+  /** how far the thumb has gone up: the pill stays above it, as the text loupe does */
+  const climb = useRef(new Animated.Value(0)).current;
 
   const setMode = (next: Mode) => { modeRef.current = next; setModeState(next); };
   const setCancel = (next: boolean) => {
@@ -73,8 +73,8 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
     // fade what's on the glass, never the glass: it stops drawing below full opacity
     words: Animated.multiply(words, dim),
     line: words.interpolate({ inputRange: [0, 1], outputRange: [1, 0.45] }),
-    pill: [{ translateY: bloom.interpolate({ inputRange: [0, 1], outputRange: [RISE + height / 2, 0] }) },
-      { scaleX: bloom.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }) }, { scaleY: bloom.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }],
+    pill: [{ translateY: Animated.add(Animated.multiply(climb, bloom), bloom.interpolate({ inputRange: [0, 1], outputRange: [RISE + height / 2, 0] })) },
+      { scaleX: bloom.interpolate({ inputRange: [0, 1], outputRange: [0.2, 1] }) }, { scaleY: bloom.interpolate({ inputRange: [0, 1], outputRange: [0.1, 1] }) }],
     items: chapters.map((_, index) => {
       const d = drawn.interpolate({ inputRange: [index - 2, index + 2], outputRange: [2, -2], extrapolate: 'clamp' });
       return {
@@ -83,7 +83,7 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
           { rotateX: d.interpolate({ inputRange: [-2, 0, 2], outputRange: ['80deg', '0deg', '-80deg'] }) }, { scale: d.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.86, 1, 0.86], extrapolate: 'clamp' }) }],
       };
     }),
-  }), [chapters, row, height, drawn, bloom, words, dim]);
+  }), [chapters, row, height, drawn, bloom, words, dim, climb]);
 
   useEffect(() => { onPreview?.(mode !== 'closed' && selected !== origin ? chapters[selected]?.start : undefined); }, [mode, selected, origin, chapters, onPreview]);
   // Browsing holds the page still too, so the first flick on a fresh pill can't scroll the page instead.
@@ -99,11 +99,6 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
   // A new track leaves an open pill pointing at the old tracklist.
   useEffect(() => { if (modeRef.current !== 'closed') close(); }, [chapters]);
   const open = mode !== 'closed';
-  useEffect(() => {
-    if (!open) return;
-    const frame = requestAnimationFrame(() => setFormed(true));
-    return () => cancelAnimationFrame(frame);
-  }, [open]);
   // A flick keeps rolling after the finger is gone, and each chapter it passes still ticks.
   useEffect(() => {
     const id = drawn.addListener(({ value }) => { if (modeRef.current !== 'closed') choose(clampTo(Math.round(value), chapters.length)); });
@@ -151,6 +146,7 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
     selection.current = current;
     setSelected(current);
     setCancel(false);
+    climb.setValue(0);
     at.current = current;
     rolling.current = false;
     drawn.stopAnimation();
@@ -173,7 +169,6 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
     onActive?.(false);
     modeRef.current = 'closed';
     drawn.stopAnimation();
-    setFormed(false);
     fade(words, 0, 'quick').start();
     spring(bloom, 0, 'snap', { reduce: theme.reduceMotion }).start(({ finished }) => {
       if (finished && modeRef.current === 'closed') setModeState('closed');
@@ -206,6 +201,7 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
     setCancel(Math.abs(dx) > CANCEL_DX);
     roll((drag.last - dy) / STEP * pace(velocity));
     drag.last = dy;
+    climb.setValue(Math.min(0, dy));
   }
   function lineEnd(canceledBySystem: boolean) {
     const drag = gesture.current;
@@ -264,8 +260,8 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
       accessibilityHint="Swipe up or down to choose, double tap to jump there" onAccessibilityTap={() => close(true)}
       onAccessibilityEscape={() => close()}
       style={[styles.pill, { left, width: pillWidth, height, top: -RISE - height, transform: animated.pill }]}>
-      <GlassView isInteractive colorScheme={theme.dark ? 'dark' : 'light'} glassEffectStyle={{ style: formed ? 'regular' : 'none', animate: true, animationDuration: fades.calm / 1000 }}
-        style={[StyleSheet.absoluteFill, { borderRadius: height / 2 }, !glass && { backgroundColor: theme.background + 'f2', borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border }]} />
+      <GlassView isInteractive glassEffectStyle="regular" colorScheme={theme.dark ? 'dark' : 'light'}
+        style={[StyleSheet.absoluteFill, { borderRadius: height / 2 }, !glass && { backgroundColor: theme.background + 'f2', borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border }]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.words, { borderRadius: height / 2, opacity: animated.words }]}>
         {chapters.map((item, index) => {
           // the pill shows three; a few more are kept ready for a fast roll
@@ -279,6 +275,7 @@ export function ChapterWheel({ chapters, current, seek, width, onPreview, onActi
           </Animated.View>;
         })}
       </Animated.View>
+      </GlassView>
     </Animated.View></GestureDetector>}
   </View>;
 }
