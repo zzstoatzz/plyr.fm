@@ -52,7 +52,7 @@ final class TryTests: XCTestCase {
 
   func test1Tabs() {
     launch(); sleep(4); shot("home")
-    for word in ["search", "library", "you"] { let one = tab(word); _ = one.waitForExistence(timeout: 5); one.tap(); sleep(2); shot("tab-\(word)") }
+    for word in ["search", "library", "sign in"] { let one = tab(word); _ = one.waitForExistence(timeout: 5); one.tap(); sleep(2); shot("tab-\(word.replacingOccurrences(of: " ", with: "-"))") }
   }
 
   func test2Pages() {
@@ -77,5 +77,26 @@ final class TryTests: XCTestCase {
     button("More for").tap(); sleep(1); app.buttons["sleep timer"].firstMatch.tap(); sleep(1); shot("timer-sheet")
     let end = app.buttons.matching(NSPredicate(format: "label CONTAINS 'end of'")).firstMatch
     if end.exists { end.tap(); sleep(2); shot("timer-on"); middle("now playing") } else { say("no end-of-track choice") }
+  }
+
+  /// pages opened by tapping, with a picture just after each tap and one at rest
+  func test4Taps() {
+    launch(); sleep(4)
+    for round in 1...2 {
+      for (link, page) in [("Stats", "find an artist"), ("Radio", "always on"), ("Atlas", "regions")] {
+        app.links[link].firstMatch.tap(); shot("\(round)-\(link)-tapped")
+        let there = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", page)).firstMatch
+        check(there.waitForExistence(timeout: 12), "\(link) opens, round \(round)"); shot("\(round)-\(link)")
+        app.buttons["Back"].firstMatch.tap(); shot("\(round)-\(link)-back"); sleep(2)
+      }
+    }
+    visit("icon-packs"); sleep(3); shot("icon-packs")
+  }
+
+  func test5Station() {
+    launch(); sleep(2); app.links["Radio"].firstMatch.tap(); sleep(4)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.27, dy: 0.28)).tap(); sleep(8); shot("station")
+    let live = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'live'")).allElementsBoundByIndex.map(\.frame).filter { $0.minY < 130 }
+    say("PASS? station title \(live) screen \(app.frame.midX)")
   }
 }

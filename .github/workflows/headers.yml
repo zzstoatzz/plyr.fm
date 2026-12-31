@@ -20,8 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: dark, dark: '1', size: '' }
-          - { part: light-big, dark: '', size: accessibility-extra-extra-extra-large }
+          - { part: new, dark: '1', size: '', code: fe13ae3a6c6c4006a9b54afdbe7b6d471e16a874, tests: 'test1Tabs test4Taps test5Station' }
+          - { part: old, dark: '1', size: '', code: f03903caddcc788e3d0540b955629d8f628a6d06, tests: 'test4Taps' }
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -47,7 +47,7 @@ jobs:
           xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=65M396B5CL > "$RUNNER_TEMP/build.log" 2>&1 || { grep -nE "error:|failed" "$RUNNER_TEMP/build.log" | tail -30; tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
           mkdir -p "$RUNNER_TEMP/shell"; cp -R "$RUNNER_TEMP"/dd/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/shell/"
       - name: put this version's JavaScript in
-        run: ./headers/js.sh "$NEW" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
+        run: ./headers/js.sh "${{ matrix.code }}" "$(ls -d "$RUNNER_TEMP"/shell/*.app)" "$RUNNER_TEMP/new.app"
       - name: build the tests
         run: |
           brew install -q xcodegen
@@ -55,7 +55,7 @@ jobs:
           xcodebuild build-for-testing -quiet -project headers/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
       - run: |
           mkdir -p shots
-          DARK=${{ matrix.dark }} SIZE=${{ matrix.size }} ./headers/drive.sh ${{ matrix.part }} "$RUNNER_TEMP/new.app"
+          DARK=${{ matrix.dark }} SIZE=${{ matrix.size }} ./headers/drive.sh ${{ matrix.part }} "$RUNNER_TEMP/new.app" ${{ matrix.tests }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
