@@ -53,10 +53,12 @@ async function person(browser, accounts, handle, port, view) {
   const local = 'http://127.0.0.1:' + port;
   let asleep = false;
   let going = false;
+  let proof;
   const connections = new Set();
   await context.route(url => url.origin === coordinator && ['/v1/jams/join', '/v1/jams/door', '/v1/playback/join'].includes(url.pathname), async route => {
     if (asleep) return route.abort();
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    proof = route.request().postDataJSON().serviceToken;
     const response = await fetch(local + new URL(route.request().url()).pathname, { method: 'POST', headers: { 'content-type': 'application/json', origin: site }, body: route.request().postData() });
     await route.fulfill({ status: response.status, contentType: 'application/json', headers: cors, body: await response.text() });
   });
@@ -76,6 +78,8 @@ async function person(browser, accounts, handle, port, view) {
     /** The device goes to sleep: its connections end without the page saying it left, and nothing new gets through. */
     sleep() { asleep = true; for (const connection of connections) connection.close(4001); connections.clear(); },
     wake() { asleep = false; },
+    /** What the server says about the jam this account hosts, asked with the proof it last came in with. */
+    async hosting() { return (await fetch(local + '/v1/jams/hosting', { method: 'POST', headers: { 'content-type': 'application/json', origin: site }, body: JSON.stringify({ serviceToken: proof }) })).json(); },
     /** Another page in the same window. A browser tells the server the page went away, which playwright leaves out. */
     async go(url) { going = true; await page.goto(url); going = false; },
     async signIn(returnTo) {
@@ -299,6 +303,8 @@ async function main() {
     await guest.go(link.href + '?join=1');
     await guest.page.waitForURL(third.href);
     await faces(guest.page, 2, 0);
+    assert.deepEqual(await host.hosting(), { state: 'hosting', key: decodeURIComponent(third.pathname).split('~')[1] });
+    assert.deepEqual(await guest.hosting(), { state: 'unknown' });
     console.log('an old link leads to the jam the host has now');
 
     // the host leaves on one device and is still there on the other; then on that one too, and it's over
@@ -313,6 +319,7 @@ async function main() {
     await guest.page.getByText('the music stopped and everyone went home.').waitFor();
     if (process.env.SHOTS) await guest.page.screenshot({ path: process.env.SHOTS + '/over-phone.png' });
     await silent(guest.page);
+    assert.deepEqual(await host.hosting(), { state: 'none' });
     console.log('the host leaving ended the jam for everyone');
     for (const { errors } of opened) assert.deepEqual(errors, []);
   } catch (error) {

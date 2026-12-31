@@ -678,10 +678,11 @@ const Handler = struct {
         }
         const personal_join = std.mem.eql(u8, url, "/v1/playback/join");
         const door_request = std.mem.eql(u8, url, "/v1/jams/door");
+        const hosting_request = std.mem.eql(u8, url, "/v1/jams/hosting");
         const settings = std.mem.eql(u8, url, "/v1/preferences");
         const terms_request = std.mem.eql(u8, url, "/v1/terms");
         const grants_request = std.mem.eql(u8, url, "/v1/sign-in-grants");
-        if (!std.mem.eql(u8, method, "POST") or (!personal_join and !settings and !terms_request and !grants_request and !door_request and !std.mem.eql(u8, url, "/v1/jams/join")) or body.len > (if (personal_join) @as(usize, 63 * 1024) else 60 * 1024)) return http(conn, a, 404, "{}", origin);
+        if (!std.mem.eql(u8, method, "POST") or (!personal_join and !settings and !terms_request and !grants_request and !door_request and !hosting_request and !std.mem.eql(u8, url, "/v1/jams/join")) or body.len > (if (personal_join) @as(usize, 63 * 1024) else 60 * 1024)) return http(conn, a, 404, "{}", origin);
         if (context.admissions.fetchAdd(1, .acq_rel) >= max_admissions) {
             _ = context.admissions.fetchSub(1, .acq_rel);
             return http(conn, a, 503, "{}", origin);
@@ -713,7 +714,7 @@ const Handler = struct {
                 else => 503,
             }, "{}", origin);
         };
-        (if (door_request) door(conn, a, body, origin, context) else join(conn, a, body, origin, context, personal_join)) catch |err| {
+        (if (door_request) door(conn, a, body, origin, context) else if (hosting_request) hosting(conn, a, body, origin, context) else join(conn, a, body, origin, context, personal_join)) catch |err| {
             traced.failed(err);
             std.log.warn("Jam admission failed: {s}", .{@errorName(err)});
             const result = std.json.Stringify.valueAlloc(a, .{ .@"error" = .{ .message = if (personal_join) "Could not open your queue" else switch (err) {
@@ -831,6 +832,22 @@ fn door(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: [
         .track = if (state.index < state.queue.len) state.queue[state.index].id else null,
         .playing = state.playing,
     }, .{}), origin);
+}
+
+/// Which jam an account hosts now, asked by that account: `hosting` with its key, `none`, or `unknown`. Only the first
+/// two say that their other jams are over.
+fn hosting(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context) !void {
+    const Request = struct { serviceToken: []const u8 };
+    const request = std.json.parseFromSliceLeaky(Request, a, body, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return error.InvalidRequest,
+    };
+    const owner = try auth.admitOwner(a, context.io, context.auth_config, request.serviceToken);
+    http(conn, a, 200, switch (try context.people.hosting(a, owner.actor)) {
+        .unknown => "{\"state\":\"unknown\"}",
+        .none => "{\"state\":\"none\"}",
+        .jam => |key| try std.json.Stringify.valueAlloc(a, .{ .state = "hosting", .key = key }, .{}),
+    }, origin);
 }
 
 fn join(conn: *websocket.Conn, a: std.mem.Allocator, body: []const u8, origin: []const u8, context: *Context, personal_join: bool) !void {

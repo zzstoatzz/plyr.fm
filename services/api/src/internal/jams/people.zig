@@ -48,6 +48,9 @@ pub const Room = struct {
     }
 };
 
+/// A host's one jam. `unknown` is that nothing is remembered about them, which doesn't mean they have none on.
+pub const Hosting = union(enum) { unknown, none, jam: []const u8 };
+
 pub const People = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
@@ -93,6 +96,20 @@ pub const People = struct {
         self.mutex.lockUncancelable(self.io);
         defer self.mutex.unlock(self.io);
         _ = try self.ask(&.{ "SET", try hostedKey(arena, jam.host), room, "PX", std.fmt.comptimePrint("{d}", .{hosted_ms}) });
+    }
+
+    /// Which jam an account hosts now, by its key.
+    pub fn hosting(self: *People, arena: std.mem.Allocator, did: []const u8) !Hosting {
+        const room = room: {
+            self.mutex.lockUncancelable(self.io);
+            defer self.mutex.unlock(self.io);
+            break :room try arena.dupe(u8, try text(try self.ask(&.{ "GET", try hostedKey(arena, did) })) orelse return .unknown);
+        };
+        const jam = jamOf(room) orelse return .none;
+        // its host may have left with nobody there to notice, which asking settles
+        const here = try self.vouch(arena, room, &.{});
+        if (!here.ended) return .{ .jam = jam.key };
+        return if (here.moved) |key| .{ .jam = key } else .none;
     }
 
     /// Someone came in on purpose. An account is in one jam at a time, so it's no longer in the one it was away from.
@@ -323,8 +340,10 @@ test "a host has one jam: starting another ends the one before, and leaving it e
     const first = try a.print("at://{s}/space/fm.plyr.next.jam/first", .{ann});
     const second = try a.print("at://{s}/space/fm.plyr.next.jam/second", .{ann});
 
+    try std.testing.expectEqual(Hosting.unknown, try left.hosting(a, ann));
     // a jam from before there was this rule is its host's one jam once they're in it
     try left.enter(a, first, ann);
+    try std.testing.expectEqualStrings("first", (try right.hosting(a, ann)).jam);
     try std.testing.expect(!(try right.vouch(a, first, &.{bob})).ended);
     // a second one, on another server, ends it everywhere and says where she is
     try right.start(a, second);
@@ -337,6 +356,9 @@ test "a host has one jam: starting another ends the one before, and leaving it e
     try left.enter(a, first, ann);
     try std.testing.expect((try right.vouch(a, first, &.{ann})).ended);
     try std.testing.expect(!(try right.vouch(a, second, &.{})).ended);
+    try std.testing.expectEqualStrings("second", (try left.hosting(a, ann)).jam);
+    // being someone's guest says nothing about a jam of one's own
+    try std.testing.expectEqual(Hosting.unknown, try left.hosting(a, bob));
 
     const gone = "local t = redis.call('TIME') return redis.call('SET', KEYS[1], string.format('%d', t[1] * 1000 - 60000), 'XX')";
     const when = try People.leftKey(a, second);
@@ -353,6 +375,8 @@ test "a host has one jam: starting another ends the one before, and leaving it e
     // then on the laptop too: it's over, with nowhere to go on to
     try right.leave(a, second, ann);
     _ = try right.client.?.sendCommand(&.{ "EVAL", gone, "1", when });
+    // and that's known with nobody in it
+    try std.testing.expectEqual(Hosting.none, try right.hosting(a, ann));
     const done = try left.vouch(a, second, &.{bob});
     try std.testing.expect(done.ended and done.moved == null);
 }
