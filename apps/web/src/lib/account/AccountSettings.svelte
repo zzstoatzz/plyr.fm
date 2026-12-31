@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { auth, forgetAccount, otherAccounts, signOutHere, signBackIn, switchAccount, SwitchError, type OtherAccount } from '$lib/auth';
+	import { moderationGroupUrl } from '$lib/auth-config';
 	import { isModerator } from '$lib/moderation/client';
 	import { accountIdentity } from '$lib/api';
 	import Artwork from '$lib/ui/Artwork.svelte';
@@ -96,7 +97,7 @@
 		{#if failure?.did === account.did}<p class="failure" role="alert">{failure.message}</p>{/if}
 	{/each}
 	<a class="row" href={resolve('/login') + '?addAccount=1&return_to=%2Fsettings'}><span class="avatar plus"><Icon name="add" size={17} /></span><span class="who"><strong>add account</strong></span></a>
-	{#if moderator}<a class="row" href={resolve('/(app)/moderation')}><span class="avatar plus"><Icon name="report" size={17} /></span><span class="who"><strong>moderation</strong><small>reports waiting for a decision</small></span></a>{/if}
+	{#if moderator || moderationGroupUrl}<a class="row" href={resolve('/(app)/moderation')}><span class="avatar plus"><Icon name="report" size={17} /></span><span class="who"><strong>moderation</strong><small>{moderationGroupUrl ? 'join the group or review reports' : 'reports waiting for a decision'}</small></span></a>{/if}
 	<button type="button" class="row out" disabled={switching} onclick={signOut}><Icon name="logout" size={19} /><span class="who"><strong>sign out</strong></span></button>
 </div>
 

@@ -3,6 +3,9 @@ title: "moderation"
 description: "reports and labels on plyr.fm"
 ---
 
+want to help review reports? [request to join the moderation group](https://groups.waow.tech/g/plyr-moderators.groups.waow.tech)
+or [read how moderating works](/moderating/).
+
 ## reporting
 
 report a track with the flag on its page. a person reads every

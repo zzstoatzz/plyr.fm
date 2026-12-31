@@ -1,6 +1,18 @@
 import { createAuthConfig } from '@plyr/next-core/auth-config';
 
+export const moderationGroupUrl: string | undefined = import.meta.env.PUBLIC_MODERATION_GROUP_URL;
+const groupHostDid: string | undefined = import.meta.env.PUBLIC_MODERATION_GROUP_HOST_DID;
+if (!!moderationGroupUrl !== !!groupHostDid) throw new Error('set both the moderation group URL and host DID');
+if (groupHostDid && !/^did:[a-z]+:[a-zA-Z0-9._:%-]+$/.test(groupHostDid)) throw new Error('invalid moderation group host DID');
+if (moderationGroupUrl) {
+  const url = new URL(moderationGroupUrl);
+  if ((url.protocol !== 'https:' && url.origin !== `http://127.0.0.1:${url.port}`) || !/^\/g\/[a-z0-9.-]+\/?$/i.test(url.pathname)) {
+    throw new Error('expected the moderation group page URL');
+  }
+}
+
 export const authOptions = {
+  moderationGroupHostDid: groupHostDid,
   siteUrl: import.meta.env.PUBLIC_SITE_URL,
   nsidPrefix: import.meta.env.PUBLIC_NSID_PREFIX,
   audioSpaceType: import.meta.env.PUBLIC_AUDIO_SPACE_TYPE,

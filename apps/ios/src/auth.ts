@@ -7,7 +7,7 @@ import { upgradeScope } from '@plyr/next-core/scope-upgrade';
 import { createKeptGrants } from '@plyr/next-core/kept-grants';
 import { createSignInGrants, tealParts } from '@plyr/next-core/sign-in-grants';
 import { resolveHandle } from '@plyr/next-core/auth-state';
-import { ACTIVE_SETS, ALIAS_SCOPE_PARTS, AUDIENCE_ALIASES, BASE_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, GRANULAR_SCOPE_PARTS, JAM_COORDINATOR_URL, NATIVE_REDIRECT_URI, MODERATOR_SCOPE_PARTS, PERMISSION_SETS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
+import { ACTIVE_SETS, ALIAS_SCOPE_PARTS, AUDIENCE_ALIASES, BASE_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, GRANULAR_SCOPE_PARTS, JAM_COORDINATOR_URL, NATIVE_REDIRECT_URI, MODERATION_GROUP, MODERATOR_SCOPE_PARTS, PERMISSION_SETS, NSID, REPORT_SCOPE, SCOPE_PARTS, SITE_URL, hasReportGrant } from './auth-config';
 import { registeredScopeParts } from '@plyr/next-core/oauth-metadata';
 import { restoreWithin, type RestoreOutcome } from './auth-restore';
 import { clearAuth, getAuth, scopeFor, setAuth, subscribeAuth } from './auth-state';
@@ -23,7 +23,7 @@ export { useAuth } from './auth-state';
 const RESTORE_DEADLINE_MS = 8000;
 
 // the same list the served native client metadata registers
-const REGISTERED_SCOPE = registeredScopeParts({ SCOPE_PARTS, MODERATOR_SCOPE_PARTS, GRANULAR_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, PERMISSION_SETS, ALIAS_SCOPE_PARTS });
+const REGISTERED_SCOPE = registeredScopeParts({ SCOPE_PARTS, MODERATION_GROUP, MODERATOR_SCOPE_PARTS, GRANULAR_SCOPE_PARTS, GRANULAR_MODERATOR_PARTS, PERMISSION_SETS, ALIAS_SCOPE_PARTS });
 let grantedScope = '';
 // a sign-in asks again for the grants this account had added here (icon packs, the review queue)
 const keptGrants = createKeptGrants({ read: readLocal, write: writeLocal }, REGISTERED_SCOPE, MODERATOR_SCOPE_PARTS, ACTIVE_SETS, AUDIENCE_ALIASES);

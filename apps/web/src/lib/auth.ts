@@ -30,7 +30,7 @@ export const auth = createAuthState(authConfig, handler => new Client({ handler 
 const keptGrants = createKeptGrants({
 	read: key => { try { return localStorage.getItem(key); } catch { return null; } },
 	write: (key, value) => localStorage.setItem(key, value)
-}, REGISTERED_SCOPE, authConfig.MODERATOR_SCOPE_PARTS, authConfig.ACTIVE_SETS, authConfig.AUDIENCE_ALIASES);
+}, REGISTERED_SCOPE, [...authConfig.MODERATOR_SCOPE_PARTS, ...(authConfig.MODERATION_GROUP ? [authConfig.MODERATION_GROUP.scope] : [])], authConfig.ACTIVE_SETS, authConfig.AUDIENCE_ALIASES);
 const signInScope = createSignInGrants({ kept: keptGrants, config: authConfig, tealChoice: scrobblingChoice, resolveHandle });
 /** a new permission for the signed-in account; it asks for teal.fm too if that switch is on and this session missed it */
 const scopeAdding = (parts: readonly string[], did: Did) =>

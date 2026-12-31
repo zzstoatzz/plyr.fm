@@ -129,6 +129,7 @@ export type SubjectEvent = {
 
 export type ModerationConfig = {
 	apiOrigin: string;
+	group?: { audience: string; method: string };
 	audience: string;
 	methods: { createReport: string; getQueue: string; getSubject: string; emitEvent: string; createAgentKey: string; listAgentKeys: string; revokeAgentKey: string };
 };
@@ -158,19 +159,29 @@ const messages: Record<string, string> = {
 };
 
 export function createModerationClient(agent: Agent, config: ModerationConfig) {
-	async function call(method: string, init: RequestInit & { query?: Record<string, string> } = {}, signal?: AbortSignal): Promise<unknown> {
-		const auth = new URLSearchParams({ aud: config.audience, lxm: method });
+	async function token(aud: string, lxm: string, signal?: AbortSignal): Promise<string> {
+		const auth = new URLSearchParams({ aud, lxm });
 		const issued = await agent.handle(`/xrpc/com.atproto.server.getServiceAuth?${auth}`, { signal });
 		const grant: unknown = issued.ok ? await issued.json() : null;
 		if (!grant || typeof grant !== 'object' || !('token' in grant) || typeof grant.token !== 'string') {
 			throw new ModerationError('sign in again to continue.', 'GrantRequired', issued.status);
 		}
+		return grant.token;
+	}
+
+	async function call(method: string, init: RequestInit & { query?: Record<string, string> } = {}, signal?: AbortSignal): Promise<unknown> {
+		const headers: Record<string, string> = { authorization: `Bearer ${await token(config.audience, method, signal)}` };
+		if (config.group && method !== config.methods.createReport) {
+			headers['x-group-proof'] = await token(config.group.audience, config.group.method, signal);
+		}
+		if (init.body) headers['content-type'] = 'application/json';
 		const query = init.query ? `?${new URLSearchParams(init.query)}` : '';
 		const response = await fetch(`${config.apiOrigin}/xrpc/${method}${query}`, {
 			method: init.method ?? 'GET',
 			body: init.body,
 			signal,
-			headers: { authorization: `Bearer ${grant.token}`, ...(init.body ? { 'content-type': 'application/json' } : {}) }
+			headers,
+			redirect: 'error'
 		});
 		const body: unknown = await response.json().catch(() => null);
 		if (response.ok) return body;

@@ -8,11 +8,24 @@ decisions mean to everyone else, see [moderation](/moderation/).
 
 ## getting access
 
-email [help@plyr.fm](mailto:help@plyr.fm) with your plyr.fm handle and why you'd
-like to help. nate adds that account and replies when it's done.
+[request to join the moderation group](https://groups.waow.tech/g/plyr-moderators.groups.waow.tech).
+sign in with your plyr.fm handle and tell us why you'd like to help.
+any current member can approve your request. check the group page to see if
+you’re in.
 
-then sign in and go to [plyr.fm/moderation](https://plyr.fm/moderation). the
-first time, press **open the queue** and approve the extra permission.
+once approved, return to [plyr.fm/moderation](https://plyr.fm/moderation) with
+the same account. press **open the queue** and approve the extra permission.
+
+## admitting someone
+
+when someone asks to join, [@moderation.plyr.fm](https://bsky.app/profile/moderation.plyr.fm)
+sends members a Bluesky DM with a link to the group. if your chat settings
+block the message, you can still check the group directly.
+
+open **review join requests** on the moderation page. check the handle and
+the note before you approve. everyone you admit can see private reports,
+make decisions and admit others. keep reports private. if you admitted
+someone by mistake, contact [help@plyr.fm](mailto:help@plyr.fm).
 
 ## the queue
 
@@ -66,7 +79,8 @@ closed too.
 
 ## alerts
 
-when a new item needs review, moderation.plyr.fm sends you a direct message on
+group membership alone doesn’t turn on alerts. if you’re on the separate
+alert list, moderation.plyr.fm sends you a direct message on
 [Bluesky](https://bsky.app) with a link to it, usually within ten minutes.
 
 each morning it also tells you how many items still need review, and what was
@@ -74,7 +88,7 @@ closed automatically since the day before and why.
 
 ## using an agent
 
-under **agents**, make a key to let an agent such as Claude Code read the queue,
+only site operators can make agent keys. under **agents**, make a key to let an agent such as Claude Code read the queue,
 decide and apply labels as you. copy the key when you make it, because it's
 shown once. each decision says which key made it. removing the key cuts the
 agent off.

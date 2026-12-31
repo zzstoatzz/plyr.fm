@@ -7,13 +7,13 @@ import { createModerationClient, ModerationError, queueWhy, queueWhySource, rule
 const config = createAuthConfig();
 const moderation = { apiOrigin: 'https://api.example', audience: config.MODERATION_AUDIENCE, methods: config.MODERATION_METHODS };
 
-function harness(answer: (url: string, init: RequestInit) => Response, grant = true) {
+function harness(answer: (url: string, init: RequestInit) => Response, grant = true, group?: { audience: string; method: string }) {
 	const asked: string[] = [];
 	const sent: { url: string; init: RequestInit }[] = [];
 	const agent = { handle: async (path: string) => { asked.push(path); return grant ? Response.json({ token: 'jwt' }) : new Response('', { status: 400 }); } };
 	const original = globalThis.fetch;
 	globalThis.fetch = (async (url: string, init: RequestInit) => { sent.push({ url, init }); return answer(url, init); }) as typeof fetch;
-	return { client: createModerationClient(agent, moderation), asked, sent, restore: () => { globalThis.fetch = original; } };
+	return { client: createModerationClient(agent, { ...moderation, group }), asked, sent, restore: () => { globalThis.fetch = original; } };
 }
 
 test('listeners are asked only to report; moderator grants are allowed but added later', () => {
@@ -103,4 +103,28 @@ test('a rule says what it did or would do, and nothing when it handed the item o
 	assert.equal(ruleSays({ rule: 'own_work', verdict: 'acknowledged', mode: 'on', note: 'x', createdAt: 0 }), 'rule said: nothing wrong');
 	assert.equal(ruleSays({ rule: 'none', verdict: 'hand_off', mode: 'on', note: 'x', createdAt: 0 }), null);
 	assert.equal(ruleName('already_decided'), 'already decided');
+});
+
+test('the optional group grant belongs to queue actions, never ordinary reports', async () => {
+	const configured = createAuthConfig({ moderationGroupHostDid: 'did:web:groups.example' });
+	const group = configured.MODERATION_GROUP!;
+	assert.ok(oauthMetadata(configured, 'web').scope.split(' ').includes(group.scope));
+	assert.ok(!configured.SCOPE_PARTS.includes(group.scope));
+	assert.ok(!oauthMetadata(config, 'web').scope.includes(group.scope));
+	assert.ok(configured.hasGroupProofGrant(group.scope.replaceAll(':groups', '%3Agroups')));
+	assert.ok(!configured.hasGroupProofGrant(group.scope + '.other'));
+	const { client, asked, sent, restore } = harness(() => Response.json({}), true, group);
+	try {
+		await client.report('did:plc:a', 'spam', '');
+		await client.queue();
+		await client.subject('did:plc:a');
+		await client.decide('did:plc:a', 'acknowledged');
+	} finally { restore(); }
+	assert.equal(asked.length, 7);
+	assert.equal(new Headers(sent[0].init.headers).has('x-group-proof'), false);
+	for (const { init } of sent.slice(1)) {
+		assert.equal(new Headers(init.headers).get('x-group-proof'), 'jwt');
+		assert.equal(init.redirect, 'error');
+	}
+	assert.equal(asked.filter(path => path.endsWith('aud=did%3Aweb%3Agroups.example&lxm=org.atgrp.listJoinRequests')).length, 3);
 });

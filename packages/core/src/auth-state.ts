@@ -34,6 +34,7 @@ export type Auth<Rpc> = {
 	closing: boolean;
 	reporting: boolean;
 	moderating: boolean;
+	groupProof?: boolean;
 	error: string | null;
 	scopeRejected: boolean;
 };
@@ -62,7 +63,7 @@ export function createAuthState<Rpc>(config: AuthConfig, createRpc: (agent: Agen
 
 	function setAuth(did: Did, granted: Agent, scope: string) {
 		const agent = readsAnswerInTime(signsUnderHeldNames(granted, scope, config.AUDIENCE_ALIASES));
-		update({ ...initial, ready: true, did, agent, rpc: createRpc(agent), jamSpace: hasJamGrant(scope), jamRecords: hasJamWriteGrant(scope), jamEnding: hasJamEndGrant(scope, did), accountSync: hasSyncGrant(scope), privatePublishing: hasPrivatePublishGrant(scope, did), privateDeleting: hasPrivateDeleteGrant(scope, did), privateEditing: hasPrivateEditGrant(scope, did), uploadStorage: hasUploadGrant(scope), supporterDownloads: hasDownloadGrant(scope), policyEditing: hasPolicyGrant(scope), commenting: hasCommentGrant(scope), playlistSpaces: hasPlaylistGrant(scope, did), feedPreferences: hasPreferencesGrant(scope), iconPacks: hasIconPackGrant(scope), closing: hasCloseGrant(scope, did), reporting: hasReportGrant(scope), moderating: hasModeratorGrant(scope) });
+		update({ ...initial, ready: true, did, agent, rpc: createRpc(agent), jamSpace: hasJamGrant(scope), jamRecords: hasJamWriteGrant(scope), jamEnding: hasJamEndGrant(scope, did), accountSync: hasSyncGrant(scope), privatePublishing: hasPrivatePublishGrant(scope, did), privateDeleting: hasPrivateDeleteGrant(scope, did), privateEditing: hasPrivateEditGrant(scope, did), uploadStorage: hasUploadGrant(scope), supporterDownloads: hasDownloadGrant(scope), policyEditing: hasPolicyGrant(scope), commenting: hasCommentGrant(scope), playlistSpaces: hasPlaylistGrant(scope, did), feedPreferences: hasPreferencesGrant(scope), iconPacks: hasIconPackGrant(scope), closing: hasCloseGrant(scope, did), reporting: hasReportGrant(scope), moderating: hasModeratorGrant(scope), groupProof: config.hasGroupProofGrant(scope) });
 		void didDocument(did).then(doc => {
 			if (state.agent !== agent) return;
 			update({ ...state, handle: doc.alsoKnownAs?.find(value => value.startsWith('at://'))?.slice(5) ?? null });

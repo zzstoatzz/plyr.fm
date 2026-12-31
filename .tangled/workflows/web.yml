@@ -44,6 +44,7 @@ steps:
   - name: build
     command: |
       .tangled/ci/box run '
+        export PUBLIC_MODERATION_GROUP_URL=https://groups.waow.tech/g/plyr-moderators.groups.waow.tech PUBLIC_MODERATION_GROUP_HOST_DID=did:web:groups.waow.tech
         for check in boundaries type-scale play-controls like-state track-identity pagination error-copy parity motion; do bun run check:$check; done
         # a merge of exactly what its branch already passed only needs the build, and so does a run
         # that carries on for one that did its checks

@@ -15,6 +15,7 @@ interface Options {
   uploadServiceAudience?: string;
   uploadCoordinatorUrl?: string;
   apiAudience?: string;
+  moderationGroupHostDid?: string;
   requestSets?: boolean;
   /** sign in under plyr's services' api.plyr.fm names instead of their next.plyr.fm ones */
   movedAudiences?: boolean;
@@ -263,6 +264,19 @@ export function createAuthConfig(options: Options = {}) {
   const REQUEST_SETS = options.requestSets ?? true;
   const ACTIVE_SETS = REQUEST_SETS ? PERMISSION_SETS : [];
   const SCOPE_PARTS = REQUEST_SETS ? ['atproto', FULL_SET.include, 'blob:*/*', REPORT_SCOPE] : GRANULAR_SCOPE_PARTS;
+  const groupAudience = options.moderationGroupHostDid;
+  const groupMethod = 'org.atgrp.listJoinRequests';
+  const MODERATION_GROUP = groupAudience ? {
+    audience: groupAudience,
+    method: groupMethod,
+    scope: `rpc:${groupMethod}?aud=${groupAudience}`
+  } : undefined;
+  function hasGroupProofGrant(scope: string): boolean {
+    return !!groupAudience && scope.split(' ').some(part => {
+      const [type, query] = part.split('?');
+      return type === `rpc:${groupMethod}` && new URLSearchParams(query).get('aud') === groupAudience;
+    });
+  }
   const MODERATOR_SCOPE_PARTS = REQUEST_SETS ? [MODERATE_SET.include] : GRANULAR_MODERATOR_PARTS;
   return {
     SITE_URL,
@@ -317,6 +331,8 @@ export function createAuthConfig(options: Options = {}) {
     MODERATION_METHODS,
     REPORT_SCOPE,
     MODERATOR_SCOPE_PARTS,
+    MODERATION_GROUP,
+    hasGroupProofGrant,
     hasReportGrant,
     hasModeratorGrant,
   };

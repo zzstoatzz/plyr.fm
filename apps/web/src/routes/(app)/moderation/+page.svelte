@@ -9,7 +9,7 @@
 	import { noteTooLong, queueWhy, queueWhySource, REPORT_REASONS, ruleSays, ruleWho, type Decision, type QueueCounts, type QueueItem, type QueueOrder, type QueueSource, type QueueState, type SubjectEvent } from '@plyr/next-core/moderation';
 	import { api } from '$lib/api';
 	import { addGrants, auth, grantFailure } from '$lib/auth';
-	import { authConfig } from '$lib/auth-config';
+	import { authConfig, moderationGroupUrl } from '$lib/auth-config';
 	import { isModerator, moderation } from '$lib/moderation/client';
 	import { player } from '$lib/player.svelte';
 	import { toast } from '$lib/toast.svelte';
@@ -44,20 +44,37 @@
 	let request: AbortController | undefined;
 	let historyRequest: AbortController | undefined;
 
-	const allowed = $derived(isModerator(account.did));
-	const granted = $derived(account.moderating);
+	const operator = $derived(isModerator(account.did));
+	const useGroup = $derived(!operator && !!moderationGroupUrl);
+	const granted = $derived(account.moderating && (operator || (useGroup && account.groupProof)));
 	const noteLong = $derived(noteTooLong(note));
 	let granting = $state(false);
 	let detailHeading = $state<HTMLHeadingElement>();
 	async function allowQueue() {
 		granting = true;
 		error = '';
-		try { await addGrants(authConfig.MODERATOR_SCOPE_PARTS, `/moderation${page.url.search}`); }
+		const group = authConfig.MODERATION_GROUP;
+		const grants = useGroup && group ? [...authConfig.MODERATOR_SCOPE_PARTS, group.scope] : authConfig.MODERATOR_SCOPE_PARTS;
+		try { await addGrants(grants, `/moderation${page.url.search}`); }
 		catch (failure) { console.warn('moderation grant did not start', failure); error = grantFailure(failure) ?? ''; granting = false; }
 	}
 	onMount(() => {
 		if (page.url.searchParams.get('show') === 'done') tab = 'done';
-		const stop = auth.subscribe(() => { const next = auth.getAuth(); const changed = next.agent !== account.agent; account = next; if (changed) void start(); });
+		const stop = auth.subscribe(() => {
+			const next = auth.getAuth();
+			const changed = next.agent !== account.agent;
+			account = next;
+			if (!changed) return;
+			request?.abort();
+			historyRequest?.abort();
+			items = [];
+			selected = history = counts = null;
+			cursor = undefined;
+			loading = granting = false;
+			agents = false;
+			error = note = '';
+			void start();
+		});
 		void start();
 		return stop;
 	});
@@ -120,15 +137,21 @@
 
 	/** First load: the list, plus the item a link pointed at. */
 	async function start() {
+		const agent = account.agent;
 		await load();
+		if (account.agent !== agent) return;
 		const wanted = page.url.searchParams.get('item');
-		if (!wanted || !account.agent || !account.moderating) return;
+		if (!wanted || !account.agent || !granted || error) return;
 		const listed = items.find(item => item.subject === wanted);
 		if (listed) return open(listed, false);
 		for (const state of ['waiting', 'done'] as const) {
 			try {
-				const found = (await moderation(account.agent).queue({ subject: wanted, state })).items[0];
-				if (found) { if (state === 'done') { tab = 'done'; await load(); } return open(found, false); }
+				const found = (await moderation(account.agent, useGroup).queue({ subject: wanted, state })).items[0];
+				if (agent !== account.agent) return;
+				if (!found) continue;
+				if (state === 'done') { tab = 'done'; await load(); }
+				if (agent === account.agent && !error) return open(found, false);
+				return;
 			} catch { return; }
 		}
 		toast.add("that item isn't in the queue anymore", 'info');
@@ -136,18 +159,24 @@
 	}
 
 	async function load(more = false) {
-		if (!account.agent || !allowed || !account.moderating) return;
+		if (!account.agent || !granted) return;
 		request?.abort();
 		const controller = request = new AbortController();
 		loading = true;
 		error = '';
 		try {
-			const result = await moderation(account.agent).queue({ cursor: more ? cursor : undefined, state: tab, source: tab === 'waiting' ? source : 'all', order }, controller.signal);
+			const result = await moderation(account.agent, useGroup).queue({ cursor: more ? cursor : undefined, state: tab, source: tab === 'waiting' ? source : 'all', order }, controller.signal);
+			if (controller.signal.aborted) return;
 			items = more ? [...items, ...result.items] : result.items;
 			cursor = result.cursor;
 			if (result.counts) counts = result.counts;
 		} catch (failure) {
-			if (!controller.signal.aborted) error = sayFailure(failure, 'could not load the queue.');
+			if (!controller.signal.aborted) {
+				items = [];
+				counts = selected = null;
+				cursor = undefined;
+				error = sayFailure(failure, 'could not load the queue.');
+			}
 		} finally {
 			if (request === controller) loading = false;
 		}
@@ -180,17 +209,22 @@
 		historyRequest?.abort();
 		const controller = historyRequest = new AbortController();
 		if (isTrack(item)) void api.track(trackIdFromUri(item.subject)).then(found => { if (selected?.subject === item.subject) track = found; }).catch(() => {});
-		try { history = await moderation(account.agent).subject(item.subject, controller.signal); }
+		try {
+			const events = await moderation(account.agent, useGroup).subject(item.subject, controller.signal);
+			if (!controller.signal.aborted) history = events;
+		}
 		catch (failure) { if (!controller.signal.aborted) historyError = sayFailure(failure, 'could not load what happened.'); }
 	}
 
 	async function decide(action: Decision) {
 		const item = selected;
 		if (!item || !account.agent || deciding || noteLong) return;
+		const agent = account.agent;
 		deciding = action;
 		decideError = '';
 		try {
-			await moderation(account.agent).decide(item.subject, action, { reason: note });
+			await moderation(account.agent, useGroup).decide(item.subject, action, { reason: note });
+			if (account.agent !== agent) return;
 			const at = items.findIndex(entry => entry.subject === item.subject);
 			if (action === 'override_clear') {
 				items = items.map(entry => entry.subject === item.subject ? { ...entry, decision: null } : entry);
@@ -215,7 +249,7 @@
 			}
 		} catch (failure) {
 			// the note stays, so trying again keeps it
-			if (selected?.subject === item.subject) decideError = sayFailure(failure, "that didn't go through. try again.");
+			if (account.agent === agent && selected?.subject === item.subject) decideError = sayFailure(failure, "that didn't go through. try again.");
 		} finally {
 			deciding = null;
 		}
@@ -247,15 +281,24 @@
 		<h1 tabindex="-1">moderation</h1>
 	</header>
 
+	{#if moderationGroupUrl}
+		<div class="group">
+			{#if !granted || error}
+				<p>the moderation group reviews private reports. any member can approve new moderators. use your plyr.fm handle to join.</p>
+			{/if}
+			<a class:hero-pill={!granted || !!error} class:primary={!granted || !!error} href={moderationGroupUrl} target="_blank" rel="noopener noreferrer">{granted && !error ? 'review join requests' : 'request to join'} ↗</a>
+		</div>
+	{/if}
+
 	{#if !account.ready}
 		<Loading label="loading" />
 	{:else if !account.did}
-		<SignInPrompt to="see this page" />
-	{:else if !allowed}
+		<SignInPrompt to={moderationGroupUrl ? "open the queue once you’re approved" : "see this page"} />
+	{:else if !operator && !useGroup}
 		<p class="state">only moderators can see this page.</p>
 	{:else if !granted}
 		<div class="grant">
-			<p class="state">to review reports, let plyr.fm open the queue for you. you'll come right back here.</p>
+			<p class="state">{useGroup ? 'already a member? let plyr.fm check your membership and open the queue.' : 'to review reports, let plyr.fm open the queue for you.'} you'll come right back here.</p>
 			<button class="hero-pill primary" type="button" disabled={granting} onclick={allowQueue}>{granting ? 'opening…' : 'open the queue'}</button>
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 		</div>
@@ -264,7 +307,7 @@
 			<div class="seg" role="group" aria-label="show">
 				<button type="button" aria-pressed={!agents && tab === 'waiting'} onclick={() => setTab('waiting')}>waiting{#if counts}<span class="n">{counts.waiting}</span>{/if}</button>
 				<button type="button" aria-pressed={!agents && tab === 'done'} onclick={() => setTab('done')}>done</button>
-				<button type="button" aria-pressed={agents} onclick={() => { agents = true; select(null); }}>agents</button>
+				{#if operator}<button type="button" aria-pressed={agents} onclick={() => { agents = true; select(null); }}>agents</button>{/if}
 			</div>
 			{#if !agents && tab === 'waiting'}
 				<div class="seg" role="group" aria-label="from">
@@ -276,7 +319,7 @@
 			{/if}
 		</div>
 
-		{#if agents && account.agent}
+		{#if agents && operator && account.agent}
 			<AgentKeys agent={account.agent} />
 		{:else}
 		<div class="layout" class:open={selected}>
@@ -399,6 +442,8 @@
 </div>
 
 <style>
+	.group { display: grid; justify-items: start; gap: 1rem; max-width: 48ch; margin-bottom: 1.5rem; line-height: 1.5; }
+	.group a:not(.hero-pill) { display: inline-block; padding: 0.65rem 0; text-decoration: underline; text-underline-offset: 0.2em; }
 	.top { margin-bottom: 1rem; }
 	h1:focus, h2:focus { outline: none; }
 	.grant { display: flex; flex-direction: column; align-items: start; gap: 0.5rem; }
