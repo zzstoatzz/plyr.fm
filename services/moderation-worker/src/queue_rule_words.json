@@ -1,0 +1,38 @@
+{
+  "gone": [
+    "has since been deleted",
+    "have since been deleted"
+  ],
+  "own_work": [
+    "matched the uploader's own recording",
+    "matched the uploader's own recordings"
+  ],
+  "known_alias": [
+    "matched a recording the uploader made under another name",
+    "matched recordings the uploader made under another name"
+  ],
+  "allowed_before": [
+    "matched an artist already approved for that uploader",
+    "matched an artist already approved for that uploader"
+  ],
+  "already_decided": [
+    "repeated a report that was already answered",
+    "repeated reports that were already answered"
+  ],
+  "mix": [
+    "was a mix that plays short parts of other recordings",
+    "were mixes that play short parts of other recordings"
+  ],
+  "full_copy": [
+    "was a copy of someone else's recording, so it's now kept off feeds",
+    "were copies of someone else's recordings, so they're now kept off feeds"
+  ],
+  "labelled_ai": [
+    "was an account with lots of uploads that already has the ai label",
+    "were accounts with lots of uploads that already have the ai label"
+  ],
+  "triage": [
+    "looked fine to claude",
+    "looked fine to claude"
+  ]
+}

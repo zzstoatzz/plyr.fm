@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "decision": {
+      "type": "string",
+      "enum": [
+        "nothing_wrong",
+        "allow",
+        "keep_off_feeds",
+        "needs_a_person"
+      ]
+    },
+    "sure": {
+      "type": "boolean"
+    },
+    "reason": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "decision",
+    "sure",
+    "reason"
+  ],
+  "additionalProperties": false
+}

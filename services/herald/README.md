@@ -1,5 +1,7 @@
 # herald (posts from @moderation.plyr.fm)
 
+> The [Zig worker](../moderation-worker/README.md) runs scheduled posts and DMs. This Python package supplies comparison fixtures and manual profile commands.
+
 Posts from plyr.fm's labeler account. It has four jobs, run every 10 minutes
 by the [moderation worker](../moderation-worker/README.md):
 

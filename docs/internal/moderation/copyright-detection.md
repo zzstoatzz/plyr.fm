@@ -4,9 +4,9 @@ technical documentation for the copyright scanning system.
 
 ## how it works
 
-[osprey](../../../services/osprey/README.md) scans uploads with AuDD and turns
+[the moderation worker](../../../services/moderation-worker/README.md) scans uploads with AuDD and turns
 the matches into evidence
-([`evidence.py`](../../../services/osprey/src/plyr_osprey/evidence.py)). When
+([`evidence.zig`](../../../services/moderation-worker/src/evidence.zig)). When
 evidence of someone else's recording remains it opens a review; a person
 decides, and labels are never emitted automatically. The log, the queue and the
 labeler are in [moderation](../../../services/api/docs/moderation.md).
@@ -110,7 +110,7 @@ not hide the others.
 it misses a stage name that shares nothing with the handle or display name.
 Those arrive in the queue once: allowing one of them clears those
 artists for the rest of the account (`allowed_before` in
-`services/moderation/src/plyr_moderation/rules.toml`).
+`services/moderation-worker/src/rules.json`).
 
 ### what evidence is not
 

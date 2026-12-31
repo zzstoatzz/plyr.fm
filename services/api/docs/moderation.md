@@ -96,7 +96,9 @@ For each queue read or decision the client obtains another service token for
 and method, asks for one request in the configured group and discards the
 page. Only someone with the current admit permission can list requests.
 No group session or membership cache is kept. An outage denies group access.
-Keys and Herald alerts stay restricted to separately configured operators.
+The [worker](../../moderation-worker/README.md#group-notifications) privately
+messages current members about pending requests and welcomes new members.
+Keys and queue, daily and upload alerts stay restricted to configured operators.
 Keep group members out of both fixed lists so removal takes effect immediately.
 
 Run `scripts/test_moderation_group.py` with the binaries listed in its header
@@ -148,21 +150,18 @@ service DID, the service DID document leaves the key out.
 
 ## public posts
 
-[services/herald](../../herald/README.md) posts every public
+[The moderation worker](../../moderation-worker/README.md) posts every public
 action in the log (labels, withdrawn labels, removals from discovery) from
 @moderation.plyr.fm within about ten minutes, and once a day lists the new
 uploads. Reports and flags are never posted.
 
 ## rules
 
-automated flags come from [services/osprey](../../osprey/README.md):
-ROOST's [Osprey](https://github.com/roostorg/osprey) engine running plyr's SML
-rules over every track the appview indexes. a rule that matches writes a
-`flagged_by_scan` or `flagged_by_rule` event, which opens a review; rules never
-hide or label anything themselves. it runs every ten minutes
-on Fly (`services/moderation-worker`) with a writer login, and keeps its
-cursor, its scan records and Osprey's entity labels in `plyr_moderation`
-(migration 0050).
+[The Zig scanner](../../moderation-worker/src/scan.zig) checks new audio,
+cover images and upload volume. It opens reviews with `flagged_by_scan`
+or `flagged_by_rule`. The [ordered policy](../../moderation-worker/src/rules.json)
+decides obvious cases and leaves suggestions for the rest. The worker keeps
+scan records and cursors in `plyr_moderation`. It never issues labels.
 
 the copyright rule flags someone else's recording that plays through the upload
 for about 48 seconds, or fills most of it, and isn't the uploader's own catalog.

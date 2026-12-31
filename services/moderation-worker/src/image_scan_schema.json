@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "is_safe": {
+      "type": "boolean",
+      "description": "Whether the image passes moderation"
+    },
+    "violated_categories": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "List of policy categories violated, empty if safe"
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "safe",
+        "low",
+        "medium",
+        "high"
+      ],
+      "description": "Severity level of the violation"
+    },
+    "explanation": {
+      "type": "string",
+      "description": "Brief explanation of the moderation decision"
+    }
+  },
+  "required": [
+    "is_safe",
+    "violated_categories",
+    "severity",
+    "explanation"
+  ],
+  "additionalProperties": false
+}

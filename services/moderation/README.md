@@ -1,5 +1,7 @@
 # moderation: written rules and the moderators' MCP server
 
+> The [Zig worker](../moderation-worker/README.md) runs the scheduled rules. This Python package still serves MCP and supplies comparison fixtures.
+
 Two things that keep moderation on plyr.fm to the decisions that need a
 person: routine cases are handled by rules that
 are written down, and a person sees what needs judgment, each with one line

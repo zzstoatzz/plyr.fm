@@ -8,6 +8,7 @@ because it needs built binaries of the other servers:
         uv run --no-project python scripts/test_moderation_group.py
 
 GROUP_HOST_BIN_DIR holds `group-host` and `atgrp` (last run against 0.12.0).
+Set TEST_GROUP_NOTIFICATIONS=1 with the worker fixture built for DM previews.
 """
 
 from __future__ import annotations
@@ -432,6 +433,31 @@ def main() -> None:
                     == "pending"
                 )
         atgrp("member", "assign", group, did["moderator"], "member")
+        def notifications() -> str:
+            return subprocess.run(
+                [BACKEND.parent / "moderation-worker/zig-out/bin/fixture", "groups", "--dry-run"],
+                env={
+                    "PATH": os.environ["PATH"],
+                    "DATABASE_URL": w.db,
+                    "HERALD_PDS": w.pds,
+                    "HERALD_HANDLE": "moderator.test",
+                    "HERALD_APP_PASSWORD": "local-test-moderator",
+                    "HERALD_DID": did["moderator"],
+                    "MODERATION_GROUP_HOST": host,
+                    "MODERATION_GROUP_HOST_DID": host_did,
+                    "MODERATION_GROUP_DID": group,
+                    "MODERATION_GROUP_URL": "https://groups.test/g/mods",
+                },
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stderr
+
+        if os.environ.get("TEST_GROUP_NOTIFICATIONS"):
+            preview = notifications()
+            assert f"DM {did['nate']}" in preview and "asked to join" in preview, preview
+            assert f"DM {did['member']}" not in preview, preview
+            print("pending request reaches current moderator")
         w.backend(
             did["nate"],
             {
@@ -463,6 +489,9 @@ def main() -> None:
             denied=True,
         )
         atgrp("member", "assign", group, did["member"], "member", actor="moderator")
+        if os.environ.get("TEST_GROUP_NOTIFICATIONS"):
+            assert "asked to join" not in notifications()
+            print("approved request no longer announced")
         check("approved by peer", w.queue("member", proof("member")), IN)
         as_person("outsider", "org.atgrp.requestJoin", {"group": group})
         atgrp("member", "assign", group, did["outsider"], "member", actor="member")

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+: "${PG_BIN_DIR:=$(pg_config --bindir)}"
+export PG_BIN_DIR
+zig fmt --check src
+./build fixture
+uv run --no-project --with psycopg --with requests --with pillow --with anthropic --with httpx python -u tests/parity.py

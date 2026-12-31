@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+if [ "$(uname)" = Darwin ]; then
+  set -- "$@" -L"$(brew --prefix libpq)/lib" -L"$(brew --prefix cairo)/lib" -L"$(brew --prefix glib)/lib"
+fi
+mkdir -p zig-out/bin
+entry=main
+if [ "${1:-}" = fixture ]; then entry=fixture; shift; fi
+exec zig build-exe src/$entry.zig -lc -lpq -lcurl -lcairo -lglib-2.0 -femit-bin=zig-out/bin/$entry "$@"

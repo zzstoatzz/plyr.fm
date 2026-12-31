@@ -9,7 +9,7 @@ kill_timeout = "300s"
   dockerfile = "Dockerfile"
 
 [processes]
-  worker = "herald/.venv/bin/python moderation-worker/worker.py loop"
+  worker = "moderation loop"
 
 [[restart]]
   policy = "always"
@@ -19,3 +19,9 @@ kill_timeout = "300s"
   cpu_kind = "shared"
   cpus = 1
   memory = "1gb"
+
+[env]
+  MODERATION_GROUP_HOST = "https://groups.waow.tech"
+  MODERATION_GROUP_HOST_DID = "did:web:groups.waow.tech"
+  MODERATION_GROUP_DID = "did:plc:v7xdkl5x6chfvtklozuq23e6"
+  MODERATION_GROUP_URL = "https://groups.waow.tech/g/plyr-moderators.groups.waow.tech"

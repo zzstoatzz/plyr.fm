@@ -29,7 +29,7 @@ hand: `.tangled/workflows/*` on
 | upload processing | `.tangled/workflows/processing.yml` | Fly `plyr-next-processing` |
 | jams state | `.tangled/workflows/jams-redis.yml` | Fly `plyr-redis-jams-next` (jams coordinator: `plyr-jams-next`, jams.next.plyr.fm) |
 | moderation MCP | `.tangled/workflows/moderation.yml` | Fly `plyr-next-moderation-mcp` |
-| osprey, herald, moderation rules | by hand (`services/moderation-worker`) | Fly `plyr-moderation-worker`, a pass every 10 minutes |
+| moderation worker (scans, rules, posts and messages) | by hand (`services/moderation-worker`) | Fly `plyr-moderation-worker`, a pass every 10 minutes |
 | docs | `.tangled/workflows/docs.yml` | docs.plyr.fm (wisp.place on pds.plyr.fm) |
 | lexicons + permission sets | `.tangled/workflows/lexicons.yml` | plyr.fm's PDS |
 | radio | `.tangled/workflows/radio.yml` (by hand) | Fly `plyr-radio` |

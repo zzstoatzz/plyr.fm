@@ -1,5 +1,7 @@
 # osprey: rules that flag uploads
 
+> These are the original scan rules and comparison fixtures. The [Zig worker](../moderation-worker/README.md) runs the active checks directly.
+
 [Osprey](https://github.com/roostorg/osprey), ROOST's rules engine, running
 plyr's rules over the tracks plyr.fm indexes. Matches become review flags in the
 moderation log (`plyr_moderation.events`), where they show up in the queue at
