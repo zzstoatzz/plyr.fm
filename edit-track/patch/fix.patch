@@ -1,0 +1,103 @@
+From f254ca2554af9000c191fe6af4e762deb83497b7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 21:59:49 +0000
+Subject: [PATCH] iPhone: a page's own sheet waits until now playing is gone
+
+Edit track opened from now playing was a bare header. Now playing closes only after every sheet over it is down, and the new page's sheet had joined that list: it was taken down with the menu and never put back.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QCgr8kVBhCNiVXb57ti6vB
+---
+ apps/ios/src/NowPlaying.tsx  |  4 ++--
+ apps/ios/src/Sheet.tsx       | 14 +++++++++++---
+ apps/ios/src/player-sheet.ts |  5 ++++-
+ 3 files changed, 17 insertions(+), 6 deletions(-)
+
+diff --git a/apps/ios/src/NowPlaying.tsx b/apps/ios/src/NowPlaying.tsx
+index 51fd8ff0..58a140bb 100644
+--- a/apps/ios/src/NowPlaying.tsx
++++ b/apps/ios/src/NowPlaying.tsx
+@@ -30,7 +30,7 @@ import { currentChapter, parseChapters } from '@plyr/next-core/chapters';
+ import { useChapterWheel } from './ChapterWheel';
+ import { Coachmark } from './Coachmark';
+ import { markHintSeen, useHintPending } from './hints';
+-import { measure, playerSheet, setFlying, type Rect } from './player-sheet';
++import { InNowPlaying, measure, playerSheet, setFlying, type Rect } from './player-sheet';
+ import { artLeft, flightSteps, titleLeft } from '@plyr/next-core/motion/flight';
+ import { CommentsView, CoverComments } from './TimedComments';
+ import { CommentComposer } from './CommentComposer';
+@@ -352,7 +352,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
+         </View>
+       </AnimatedSafeAreaView></PullDetector>
+     </View>;
+-  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { raiseToasts(); requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}{wheel.pill}</PullRoot><JamArrivals top={insets.top + 4} navigate={navigate} />{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}{jamOpen && <JamSheet close={() => setJamOpen(false)} returnTo={returnTo} navigate={navigate} />}</Modal>;
++  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { raiseToasts(); requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><InNowPlaying.Provider value><PullRoot>{sheet}{wheel.pill}</PullRoot><JamArrivals top={insets.top + 4} navigate={navigate} />{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}{jamOpen && <JamSheet close={() => setJamOpen(false)} returnTo={returnTo} navigate={navigate} />}</InNowPlaying.Provider></Modal>;
+ }
+ 
+ /** the jam button while you're in one */
+diff --git a/apps/ios/src/Sheet.tsx b/apps/ios/src/Sheet.tsx
+index 7ca20391..28f6fa23 100644
+--- a/apps/ios/src/Sheet.tsx
++++ b/apps/ios/src/Sheet.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
++import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+ import { X } from './icons';
+ import { useIsFocused } from 'expo-router';
+ import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance, type ViewInstance } from 'react-native';
+@@ -16,6 +16,7 @@ import type { MenuSlide } from './menu-slide';
+ import { Text } from './Text';
+ import { raiseToasts } from './toast';
+ import { shareOpen } from './share-open';
++import { InNowPlaying, useNowPlayingUp } from './player-sheet';
+ import { spring } from './motion';
+ import { PageScrollProvider, usePageScrollHost } from './controls';
+ 
+@@ -41,7 +42,14 @@ export function Sheet(props: SheetProps) {
+   const { title, close, onDismiss, anchor, lift } = props;
+   // a Modal outlives its screen losing focus, so a sheet follows its page: a link to another one hides it, coming back shows it again
+   const focused = useIsFocused();
+-  const wanted = focused && props.visible !== false;
++  const asked = focused && props.visible !== false;
++  // a page opened from now playing mounts before now playing is gone. iOS shows one window per page, so the page's own
++  // sheet waits its turn; asked for sooner it is dropped, or taken down along with now playing's and never put back
++  const inNowPlaying = useContext(InNowPlaying);
++  const behind = useNowPlayingUp() && !inNowPlaying;
++  const waited = useRef(false);
++  if (asked && behind) waited.current = true;
++  const wanted = asked && !behind;
+   // closed with the share sheet over it, iOS would only take the share sheet down and leave this one's empty window behind
+   const sharing = useSyncExternalStore(shareOpen.subscribe, () => shareOpen.now, () => false);
+   const held = useRef(false);
+@@ -54,7 +62,7 @@ export function Sheet(props: SheetProps) {
+   // screen behind, which takes every touch. So a sheet steps aside before sign-in opens.
+   const [aside, setAside] = useState(false);
+   const [returned, setReturned] = useState(false);
+-  const { key, onShow } = useShown(returned && visible && !aside);
++  const { key, onShow } = useShown((returned || waited.current) && visible && !aside);
+   const stepped = useRef<(() => void) | undefined>(undefined);
+   const dismissed = useRef(onDismiss);
+   dismissed.current = onDismiss;
+diff --git a/apps/ios/src/player-sheet.ts b/apps/ios/src/player-sheet.ts
+index e1f62f7c..61098fcb 100644
+--- a/apps/ios/src/player-sheet.ts
++++ b/apps/ios/src/player-sheet.ts
+@@ -1,4 +1,4 @@
+-import { useRef, useSyncExternalStore } from 'react';
++import { createContext, useRef, useSyncExternalStore } from 'react';
+ import { Animated } from 'react-native';
+ import type { Rect } from '@plyr/next-core/motion/flight';
+ 
+@@ -44,6 +44,9 @@ export function setNowPlayingUp(next: boolean) {
+   for (const listener of listeners) listener();
+ }
+ 
++/** True for what now playing draws itself: its sheets open over it, a page's wait until it is gone. */
++export const InNowPlaying = createContext(false);
++
+ /** Whether now playing is still up: whatever draws it stays too, even with nothing left to play. */
+ export function useNowPlayingUp(): boolean {
+   return useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); }, () => up, () => false);
+-- 
+2.43.0
+
