@@ -5,7 +5,7 @@
 # spindle's public pipeline list; no token involved.
 set -euo pipefail
 
-SPINDLE="${SPINDLE:-https://plyr-spindle.zzstoatzz.io}"
+SPINDLE="${SPINDLE:-https://spindle.tangled.network}"
 
 _pipelines() {
   curl -fsS --compressed --max-time 15 --retry 6 --retry-delay 5 --retry-max-time 60 --retry-all-errors -G "$SPINDLE/xrpc/org.tangled.ci.queryPipelines" \
