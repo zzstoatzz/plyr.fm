@@ -153,5 +153,10 @@ final class TryTests: XCTestCase {
     launch(); play(); openPlayer()
     let start = button("Start a jam"); check(start.waitForExistence(timeout: 10), "now playing offers a jam"); start.tap(); sleep(2); shot("jam-sheet")
     let go = button("start a public jam"); check(go.waitForExistence(timeout: 10), "a public jam can start"); go.tap(); sleep(3); shot("jam-copied")
+    // simctl pbpaste reads nothing here, so paste it where a handle goes
+    sleep(4); let f = app.textFields.firstMatch; check(f.waitForExistence(timeout: 5), "there is a field to paste in"); f.tap(); sleep(1); f.press(forDuration: 1.2)
+    let paste = app.menuItems["Paste"].firstMatch; if paste.waitForExistence(timeout: 5) { paste.tap() } else { app.buttons["Paste"].firstMatch.tap() }
+    sleep(2); let got = f.value as? String ?? ""; print("TRY pasted \(got)"); shot("jam-pasted")
+    check(got.hasPrefix("https://plyr.fm/jam/did:plc:"), "the copied link keeps its colons")
   }
 }
