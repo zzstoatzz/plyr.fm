@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { X } from './icons';
 import { useIsFocused } from 'expo-router';
 import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance, type ViewInstance } from 'react-native';
@@ -16,6 +16,7 @@ import type { MenuSlide } from './menu-slide';
 import { Text } from './Text';
 import { raiseToasts } from './toast';
 import { shareOpen } from './share-open';
+import { InNowPlaying, useNowPlayingUp } from './player-sheet';
 import { spring } from './motion';
 import { PageScrollProvider, usePageScrollHost } from './controls';
 
@@ -41,7 +42,14 @@ export function Sheet(props: SheetProps) {
   const { title, close, onDismiss, anchor, lift } = props;
   // a Modal outlives its screen losing focus, so a sheet follows its page: a link to another one hides it, coming back shows it again
   const focused = useIsFocused();
-  const wanted = focused && props.visible !== false;
+  const asked = focused && props.visible !== false;
+  // a page opened from now playing mounts before now playing is gone. iOS shows one window per page, so the page's own
+  // sheet waits its turn; asked for sooner it is dropped, or taken down along with now playing's and never put back
+  const inNowPlaying = useContext(InNowPlaying);
+  const behind = useNowPlayingUp() && !inNowPlaying;
+  const waited = useRef(false);
+  if (asked && behind) waited.current = true;
+  const wanted = asked && !behind;
   // closed with the share sheet over it, iOS would only take the share sheet down and leave this one's empty window behind
   const sharing = useSyncExternalStore(shareOpen.subscribe, () => shareOpen.now, () => false);
   const held = useRef(false);
@@ -54,7 +62,7 @@ export function Sheet(props: SheetProps) {
   // screen behind, which takes every touch. So a sheet steps aside before sign-in opens.
   const [aside, setAside] = useState(false);
   const [returned, setReturned] = useState(false);
-  const { key, onShow } = useShown(returned && visible && !aside);
+  const { key, onShow } = useShown((returned || waited.current) && visible && !aside);
   const stepped = useRef<(() => void) | undefined>(undefined);
   const dismissed = useRef(onDismiss);
   dismissed.current = onDismiss;

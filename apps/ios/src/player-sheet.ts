@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore } from 'react';
+import { createContext, useRef, useSyncExternalStore } from 'react';
 import { Animated } from 'react-native';
 import type { Rect } from '@plyr/next-core/motion/flight';
 
@@ -43,6 +43,9 @@ export function setNowPlayingUp(next: boolean) {
   up = next;
   for (const listener of listeners) listener();
 }
+
+/** True for what now playing draws itself: its sheets open over it, a page's wait until it is gone. */
+export const InNowPlaying = createContext(false);
 
 /** Whether now playing is still up: whatever draws it stays too, even with nothing left to play. */
 export function useNowPlayingUp(): boolean {

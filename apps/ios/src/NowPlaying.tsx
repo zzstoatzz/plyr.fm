@@ -30,7 +30,7 @@ import { currentChapter, parseChapters } from '@plyr/next-core/chapters';
 import { useChapterWheel } from './ChapterWheel';
 import { Coachmark } from './Coachmark';
 import { markHintSeen, useHintPending } from './hints';
-import { measure, playerSheet, setFlying, type Rect } from './player-sheet';
+import { InNowPlaying, measure, playerSheet, setFlying, type Rect } from './player-sheet';
 import { artLeft, flightSteps, titleLeft } from '@plyr/next-core/motion/flight';
 import { CommentsView, CoverComments } from './TimedComments';
 import { CommentComposer } from './CommentComposer';
@@ -352,7 +352,7 @@ export function NowPlaying({ track: queued, close: leave, navigate: go }: {
         </View>
       </AnimatedSafeAreaView></PullDetector>
     </View>;
-  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { raiseToasts(); requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><PullRoot>{sheet}{wheel.pill}</PullRoot><JamArrivals top={insets.top + 4} navigate={navigate} />{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}{jamOpen && <JamSheet close={() => setJamOpen(false)} returnTo={returnTo} navigate={navigate} />}</Modal>;
+  return <Modal visible transparent accessibilityLabel="Now playing" animationType="none" onShow={() => { raiseToasts(); requestAnimationFrame(() => setShown(true)); }} onRequestClose={close}><InNowPlaying.Provider value><PullRoot>{sheet}{wheel.pill}</PullRoot><JamArrivals top={insets.top + 4} navigate={navigate} />{playOn && <PlayOnSheet close={() => setPlayOn(false)} />}{jamOpen && <JamSheet close={() => setJamOpen(false)} returnTo={returnTo} navigate={navigate} />}</InNowPlaying.Provider></Modal>;
 }
 
 /** the jam button while you're in one */
