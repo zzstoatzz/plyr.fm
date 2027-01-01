@@ -1,0 +1,117 @@
+From 5c6fd230a1c88be95b85d3bd02153630e30f1949 Mon Sep 17 00:00:00 2001
+From: zzstoatzz <31014960+zzstoatzz@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 08:25:03 +0000
+Subject: [PATCH] edit track: show a track's own download setting, and let it
+ change
+
+A track kept in plyr.fm storage showed "free download" with the picker locked, whatever its record said. Storage only needs downloads on while a new upload goes in, so the lock stays on the upload forms and leaves the editors.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QCgr8hSimaFvuXhhuWFguA
+---
+ apps/ios/src/publishing/AccessSection.tsx       |  2 +-
+ apps/ios/src/publishing/TrackEditor.tsx         |  2 +-
+ apps/web/src/lib/catalog/TrackEditor.svelte     |  2 +-
+ apps/web/src/lib/publishing/AccessPicker.svelte |  2 +-
+ packages/core/src/publishing/upload-access.ts   |  5 ++++-
+ packages/core/tests/access-move.test.ts         | 12 +++++++++++-
+ 6 files changed, 19 insertions(+), 6 deletions(-)
+
+diff --git a/apps/ios/src/publishing/AccessSection.tsx b/apps/ios/src/publishing/AccessSection.tsx
+index 733239d5..550ab85a 100644
+--- a/apps/ios/src/publishing/AccessSection.tsx
++++ b/apps/ios/src/publishing/AccessSection.tsx
+@@ -20,7 +20,7 @@ const ICONS: Record<Choice, Icon> = { bought: Tag, supporter: Supporter, signedI
+ export function AccessSection({ access, onChange, options, onOptions, plyrStorage, needsSettings, title, disabled, checked, needsSignIn, selling = true, warning, locked, returnTo = '/upload', album, shared = !!album, dense, onStores }: {
+   access: AccessDraft; onChange: (access: AccessDraft) => void; title: string;
+   options: UploadOptions; onOptions: (options: UploadOptions) => void;
+-  /** plyr.fm storage serves the file openly, so downloads stay on */ plyrStorage?: boolean; /** sign in again before buy links can save */ needsSettings?: boolean;
++  /** a new upload going to plyr.fm storage, which takes it only with downloads on; once it's up they can change */ plyrStorage?: boolean; /** sign in again before buy links can save */ needsSettings?: boolean;
+   disabled?: boolean; /** show each way's problem, after a submit tried */ checked?: boolean; /** sign in again before this kind of track can publish */ needsSignIn?: boolean;
+   /** offer "where else you sell it"; edit track leaves it to the selling settings */ selling?: boolean;
+   /** what saving this choice does to people who could listen before */ warning?: string; /** why who can listen can't change for this track */ locked?: string;
+diff --git a/apps/ios/src/publishing/TrackEditor.tsx b/apps/ios/src/publishing/TrackEditor.tsx
+index a82ace18..6bf6ffc6 100644
+--- a/apps/ios/src/publishing/TrackEditor.tsx
++++ b/apps/ios/src/publishing/TrackEditor.tsx
+@@ -293,7 +293,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
+     <View style={{ gap: 8 }} onLayout={event => { if (!revealed.current) { revealed.current = true; scrollTo?.(Math.max(0, event.nativeEvent.layout.y - 8)); } }}>
+       <AccessSection dense access={access} onChange={next => { setAccess(next); setError(undefined); }} options={options} onOptions={setOptions}
+        title={title || track.metadata.title}
+-        disabled={busy || conflict} checked={checked} plyrStorage={plyrStorage} selling={false} shared={choice.shared} warning={warning}
++        disabled={busy || conflict} checked={checked} selling={false} shared={choice.shared} warning={warning}
+         locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
+       {choice.shared && audience === 'supporters' && <Copy>this track shares its ways in with others it was closed with, so changing them changes those too.</Copy>}
+       {!!choice.others.length && <Copy>also set up elsewhere, and left as it is: {choice.others.map(describePolicy).join(', ')}.</Copy>}
+diff --git a/apps/web/src/lib/catalog/TrackEditor.svelte b/apps/web/src/lib/catalog/TrackEditor.svelte
+index eb7f32b7..bf2272b1 100644
+--- a/apps/web/src/lib/catalog/TrackEditor.svelte
++++ b/apps/web/src/lib/catalog/TrackEditor.svelte
+@@ -324,7 +324,7 @@
+     <div class="fields">
+       <div class="who">
+       {#if track}
+-        <AccessPicker dense bind:access bind:options title={title || track.metadata.title} disabled={busy || confirm} {checked} {plyrStorage} selling={false} shared={choice?.shared} {warning} locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
++        <AccessPicker dense bind:access bind:options title={title || track.metadata.title} disabled={busy || confirm} {checked} selling={false} shared={choice?.shared} {warning} locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
+         {#if choice?.shared && audience === 'supporters'}<p class="subtle note">this track shares its ways in with others it was closed with, so changing them changes those too.</p>{/if}
+         {#if choice?.others.length}<p class="subtle note">also set up elsewhere, and left as it is: {choice.others.map(describePolicy).join(', ')}.</p>{/if}
+       {/if}
+diff --git a/apps/web/src/lib/publishing/AccessPicker.svelte b/apps/web/src/lib/publishing/AccessPicker.svelte
+index eff56f04..02a70aa4 100644
+--- a/apps/web/src/lib/publishing/AccessPicker.svelte
++++ b/apps/web/src/lib/publishing/AccessPicker.svelte
+@@ -13,7 +13,7 @@
+   // the same section in upload, album upload and edit track.
+   let { access = $bindable(), options = $bindable(), title, disabled = false, checked = false, needsSignIn, plyrStorage = false, needsSettings, selling = true, warning, locked, album, shared = !!album, dense = false, stores = $bindable(NO_STORES) }: {
+     access: AccessDraft; options: UploadOptions; title: string; disabled?: boolean;
+-    /** plyr.fm storage serves the file publicly, so downloads stay on */
++    /** a new upload going to plyr.fm storage, which takes it only with downloads on; once it's up they can change */
+     plyrStorage?: boolean;
+     /** a sign-in link when this session can't save buy links */
+     needsSettings?: string;
+diff --git a/packages/core/src/publishing/upload-access.ts b/packages/core/src/publishing/upload-access.ts
+index 5f44ac76..19544384 100644
+--- a/packages/core/src/publishing/upload-access.ts
++++ b/packages/core/src/publishing/upload-access.ts
+@@ -164,7 +164,10 @@ export function downloadChoices(access: AccessDraft) {
+   return access.closed ? DOWNLOAD_CHOICES.filter(choice => choice.value === 'supporters' || choice.value === 'off') : DOWNLOAD_CHOICES;
+ }
+ 
+-/** the download setting in effect: what the artist picked, if this track can have it, else its default */
++/**
++ * the download setting in effect: what the artist picked, if this track can have it, else its default.
++ * `plyrStorage` is for a new upload only: storage takes one with downloads on, and a saved track keeps its own setting.
++ */
+ export function downloadsFor(access: AccessDraft, picked: DownloadPolicy | undefined, plyrStorage = false): DownloadPolicy {
+   if (plyrStorage) return 'open';
+   if (access.closed) return picked === 'supporters' ? 'supporters' : 'off';
+diff --git a/packages/core/tests/access-move.test.ts b/packages/core/tests/access-move.test.ts
+index 199c9ad8..e48df5c2 100644
+--- a/packages/core/tests/access-move.test.ts
++++ b/packages/core/tests/access-move.test.ts
+@@ -3,7 +3,8 @@ import { test } from 'node:test';
+ import { pickAlone } from '../src/access/audience.ts';
+ import { createTrackMoves, privateRecordFrom, rulesPlan, type MovePorts } from '../src/access/move.ts';
+ import type { Policy, Rule } from '../src/access/policy.ts';
+-import { choiceChanged, settleMove, trackChoice } from '../src/access/track-choice.ts';
++import { choiceChanged, choiceDownloads, settleMove, trackChoice } from '../src/access/track-choice.ts';
++import { downloadsFor } from '../src/publishing/upload-access.ts';
+ 
+ const DID = 'did:plc:artist';
+ const config = { NSID: { track: 'fm.plyr.track' }, AUDIO_SPACE_TYPE: 'fm.plyr.audio', SPACE_MANAGING_APP: 'did:web:plyr.fm#space', PRIVATE_SPACE_TYPE: 'fm.plyr.privateMedia' };
+@@ -221,3 +222,12 @@ test('a track moved to only you and back is the track it was', async () => {
+   await moves.move('r1', 'only-you', 'everyone');
+   assert.deepEqual(state.public, full);
+ });
++
++test('a saved track in plyr.fm storage shows and keeps the download setting it has', async () => {
++  const track = { record: { uri: `at://${DID}/fm.plyr.track/r1` }, access: { visibility: 'public' } } as never;
++  for (const downloadPolicy of ['open', 'ask', 'supporters', 'off'] as const) {
++    const choice = await trackChoice(track, { audioUrl: 'https://api.plyr.fm/audio/1', downloadPolicy }, 'fm.plyr.audio', async () => []);
++    assert.equal(downloadsFor(choice.access, choice.options.downloads), downloadPolicy);
++    assert.equal(choiceDownloads(choice.access, choice.options), downloadPolicy);
++  }
++});
+-- 
+2.43.0
+
