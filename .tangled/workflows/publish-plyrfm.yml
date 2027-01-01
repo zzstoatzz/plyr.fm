@@ -12,4 +12,4 @@ steps:
   - name: box
     command: .tangled/ci/box up publish-plyrfm.yml
   - name: publish
-    command: .tangled/ci/box run -e PYPI_TOKEN .tangled/ci/publish-plyrfm
+    command: .tangled/ci/box run -e PYPI_TOKEN -e PYPI_TOKEN_MCP .tangled/ci/publish-plyrfm
