@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { mkdir } = require('node:fs/promises');
 const path = require('node:path');
+const preview = require('./preview.cjs');
 const { chromium } = require('playwright');
 const { tracks, setup, serve, close } = require('./fixture-catalog.cjs');
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-dropped-audio';
@@ -48,7 +49,7 @@ async function listen(browser, origin, name, phone) {
   const press = track => page.getByTestId('home-track-row').getByRole('button', { name: 'Play ' + track.metadata.title }).first().click();
   const dock = page.getByTestId('player-dock');
   const heard = () => page.evaluate(() => ({ at: window.heard.currentTime, paused: window.heard.paused, src: window.heard.src }));
-  const shot = words => page.screenshot({ path: path.join(output, `${name}-${words}.png`) });
+  const shot = words => preview(page, { path: path.join(output, `${name}-${words}.png`) });
   return { audio, line, page, press, dock, heard, shot, done: async () => { assert.deepEqual(errors, []); await context.close(); audio.close(); } };
 }
 async function breakOff(...args) {
@@ -169,8 +170,9 @@ async function neverStarted(browser, origin, name, phone, line, paused = false) 
     const waiting = process.env.ONLY?.split(';').map(name => [name]) ?? [['back', false], ['back', true], ['gone'], ['never'], ['paused'], ['online'], ['another'],
       ['unasked', false], ['unasked', true], ['unloaded', false], ['unloaded', true], ['unasked, paused'], ['unloaded, paused']];
     const failed = [];
-    // four at a time: a page each for all of them is more than a small machine can load
-    await Promise.all(Array.from({ length: 4 }, async () => {
+    // Each page needs a renderer and audio threads, even in a single CI lane.
+    const workers = Math.min(4, require('node:os').availableParallelism());
+    await Promise.all(Array.from({ length: workers }, async () => {
       for (let next; (next = waiting.shift());) {
         const [name, phone] = next;
         try { await checks[name](browser, origin, phone); console.log('ok', name); }

@@ -9,6 +9,7 @@ when:
       - "bun.lock"
       - "packages/vendor/**"
       - "scripts/check-*.mjs"
+      - "scripts/check-web-static.sh"
       - ".tangled/ci/*"
       - ".tangled/ci/deploy/web"
       - ".tangled/workflows/web.yml"
@@ -22,6 +23,7 @@ when:
       - "bun.lock"
       - "packages/vendor/**"
       - "scripts/check-*.mjs"
+      - "scripts/check-web-static.sh"
       - ".tangled/ci/*"
       - ".tangled/ci/deploy/web"
       - ".tangled/workflows/web.yml"
@@ -41,7 +43,7 @@ steps:
     command: |
       .tangled/ci/box run '
         ! { on_main && site_checked; } || { echo "a branch passed this on the same contents"; exit 0; }
-        bun install --frozen-lockfile
+        install_web
         (cd apps/web && bun run build)
         .tangled/ci/browser-checks 2
       '

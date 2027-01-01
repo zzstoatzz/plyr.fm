@@ -1,3 +1,4 @@
+const preview = require('./preview.cjs');
 const assert = require('node:assert/strict');
 const { mkdir } = require('node:fs/promises');
 const path = require('node:path');
@@ -42,7 +43,7 @@ async function queueSuggestions(browser, phone, scheme) {
     await queue.getByRole('heading', { name: 'nothing up next' }).waitFor({ timeout: 5000 });
     const top = queue.getByRole('button', { name: 'Play top tracks this week' }).last();
     await page.waitForFunction(node => !node.disabled, await top.elementHandle());
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-queue-starters.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-queue-starters.png`) });
     // a stack shows only real, different covers: never an empty cell or the same picture twice
     const fans = await queue.locator('.stack-row .fan').evaluateAll(nodes => nodes.map(node => [...node.querySelectorAll('img')].map(img => img.getAttribute('src'))));
     for (const fan of fans) assert.equal(new Set(fan).size, fan.length, 'no repeated covers in a stack');
@@ -61,7 +62,7 @@ async function queueSuggestions(browser, phone, scheme) {
     assert.equal(await suggested.getByRole('listitem').count(), 3, 'only the added card leaves');
     assert.equal(await suggested.getByRole('button', { name: /added to queue$/ }).count(), 0, 'no checkmark is left behind');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'suggestions fit the window');
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-queue-suggestions.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-queue-suggestions.png`) });
 
     // closing and reopening the queue on the same track shows the strips at once and asks for nothing
     const asked = { suggestions: seen.length, artist: artistReads };
@@ -96,7 +97,7 @@ async function keepPlaying(browser) {
     const more = continuation.getByRole('button', { name: /^show \d+ more/ });
     if (await more.count()) {
       assert.equal(await continuation.locator('li.upcoming').count(), 5, 'keep playing shows five rows at first');
-      await page.screenshot({ path: path.join(output, '390-dark-queue-keep-playing.png') });
+      await preview(page, { path: path.join(output, '390-dark-queue-keep-playing.png') });
       await more.click();
     }
     await continuation.locator('.labels a').nth(tracks.length - 2).waitFor(); // drawn a moment after the press
@@ -114,7 +115,7 @@ async function keepPlaying(browser) {
   if (staticBuild) origin = await serve();
   const browser = await chromium.launch();
   try {
-    for (const phone of [true, false]) for (const scheme of ['light', 'dark']) await queueSuggestions(browser, phone, scheme);
+    for (const phone of [true, false]) for (const scheme of preview.schemes) await queueSuggestions(browser, phone, scheme);
     await keepPlaying(browser);
     console.log(`queue stacks and suggestions passed at phone and desktop widths → ${output}`);
   } finally { await browser.close(); if (staticBuild) close(); }

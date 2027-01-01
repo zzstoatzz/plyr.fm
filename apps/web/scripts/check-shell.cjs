@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { mkdir } = require('node:fs/promises');
 const path = require('node:path');
+const preview = require('./preview.cjs');
 const { chromium } = require('playwright');
 const homePagination = require('./home-pagination.cjs');
 const { method, names, xrpc } = require('./xrpc-fixture.cjs');
@@ -11,12 +12,25 @@ const { people: statsPeople } = require('./stats-fixture.cjs');
 let origin = process.env.NEXT_WEB_URL;
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-svelte-shell';
 
+// Exercise both palettes at each width on pages the suite already loads.
+async function checkPalette(page, scheme) {
+  const { mode, background, text, fits } = await page.evaluate(() => {
+    const root = document.documentElement;
+    const style = getComputedStyle(root);
+    return { mode: style.colorScheme, background: style.backgroundColor, text: style.color, fits: root.scrollWidth <= innerWidth };
+  });
+  assert.equal(mode, scheme);
+  assert.equal(background, scheme === 'light' ? 'rgb(250, 250, 250)' : 'rgb(10, 10, 10)');
+  assert.equal(text, scheme === 'light' ? 'rgb(23, 23, 23)' : 'rgb(232, 232, 232)');
+  assert.ok(fits, `${scheme} home fits the window`);
+}
+
 async function screen(browser, phone, scheme) {
   const width = phone ? 390 : 1280;
   const { context, page, errors } = await setup(browser, width, phone ? 844 : 960, { phone, scheme });
   const capture = async name => {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' fits the window');
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-${name}.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-${name}.png`) });
   };
   try {
     const featuredTracks = [tracks[0], tracks[1], {
@@ -54,6 +68,7 @@ async function screen(browser, phone, scheme) {
     await featured.locator('img').first().waitFor();
     assert.deepEqual(await featured.locator('img').evaluateAll(images => images.map(image => image.src)), expectedCovers,
       'the artist spotlight only uses covers from the selected artist');
+    await checkPalette(page, scheme);
     await capture('home');
     if (phone) {
       const links = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link');
@@ -219,7 +234,7 @@ async function queueGroups(browser, phone, scheme) {
     await continuation.getByRole('button', { name: /^show \d+ more/ }).click(); await continuation.getByRole('button', { name: `Remove ${tracks[8].metadata.title}` }).waitFor(); // keep playing opens on request
     assert.equal(await upNext.getByRole('listitem').count(), 4);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-queue-grouped.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-queue-grouped.png`) });
 
     await upNext.getByRole('button', { name: `Move ${tracks[3].metadata.title} up` }).press('Enter'); // keyboard-only control
     await upNext.getByRole('listitem').nth(2).getByRole('link', { name: tracks[3].metadata.title, exact: true }).waitFor();
@@ -319,7 +334,7 @@ async function statsScreen(browser, phone, scheme) {
     await page.getByRole('region', { name: 'apps' }).getByText(/iPhone app\s*under 1%/).waitFor();
     await chart.press('End');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'stats fit the window'); await chart.blur();
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-stats.png`), fullPage: true });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-stats.png`), fullPage: true });
 
     await page.getByRole('navigation', { name: 'time range' }).getByRole('link', { name: '7 days', exact: true }).click();
     await page.waitForURL('**/stats?range=week');
@@ -345,7 +360,7 @@ async function statsScreen(browser, phone, scheme) {
     await page.waitForURL('**/stats?artist=sketches.test&range=year');
     await page.getByRole('group', { name: 'likes and playlist adds in the last year' }).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'artist stats fit the window');
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-artist-stats.png`), fullPage: true });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-artist-stats.png`), fullPage: true });
     await page.getByRole('link', { name: 'back to everyone' }).click();
     await page.waitForURL(url => url.pathname === '/stats' && !url.search);
     await page.getByRole('group', { name: 'likes and playlist adds in the last 30 days' }).waitFor();
@@ -421,7 +436,7 @@ async function collectionControls(browser, phone, scheme) {
       await page.waitForFunction(() => Math.abs(window.collectionAudio.currentTime - window.collectionAudio.duration * 0.7) < 3); assert.equal(await page.getByRole('dialog', { name: 'Now playing' }).count(), 0, 'a scrub is not a tap');
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-${kind}.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-${kind}.png`) });
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 }
@@ -443,7 +458,7 @@ async function loginScreen(browser) {
     await input.press('Escape');
     assert.equal(await input.getAttribute('aria-expanded'), 'false');
     assert.ok(await input.evaluate(element => parseFloat(getComputedStyle(element).fontSize) >= 16));
-    await page.screenshot({ path: path.join(output, '390-login.png') });
+    await preview(page, { path: path.join(output, '390-login.png') });
     const jam = '/jam/did:plc:fixture~room';
     // links sent before 12-31 have %3A in them, and lead to the same jam
     for (const sent of ['/jam/did%3Aplc%3Afixture~room', jam]) {
@@ -475,9 +490,10 @@ async function returning(browser, phone) {
     const signIn = nav.getByRole('link', { name: 'sign in', exact: true });
     assert.equal(await signIn.count(), 0, 'no "sign in" while a sign-in is restored');
     await nav.locator('.account').filter({ visible: true, hasText: phone ? 'you' : '@returning.test' }).waitFor();
-    await page.screenshot({ path: path.join(output, `returning-${phone ? 'phone' : 'desktop'}.png`) });
+    await preview(page, { path: path.join(output, `returning-${phone ? 'phone' : 'desktop'}.png`) });
     await page.evaluate(() => window.finishRestoring());
     await signIn.waitFor();
+    await checkPalette(page, 'dark');
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 }
@@ -499,7 +515,7 @@ async function keyboard(browser, phone, scheme) {
     assert.ok(await guide.getByText('seek back or forward 10 seconds').isVisible());
     assert.ok((await guide.boundingBox()).height < (phone ? 844 : 960) * 0.8, 'shortcuts fit in a compact dialog');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-shortcuts.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-shortcuts.png`) });
     await press('q');
     assert.equal(new URL(page.url()).pathname, '/');
     assert.equal(await page.getByTestId('queue-panel').count(), 0);
@@ -551,7 +567,7 @@ async function keyboard(browser, phone, scheme) {
     await page.getByRole('region', { name: 'artists to explore' }).getByRole('link').first().waitFor();
     await playlists.getByRole('link').first().waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-search-empty.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-search-empty.png`) });
     const hit = {
       object: 'search_result', type: 'track', id: tracks[0].id, title: tracks[0].metadata.title,
       record: tracks[0].record, image_url: tracks[0].media.artwork.url,
@@ -583,7 +599,7 @@ async function keyboard(browser, phone, scheme) {
     assert.ok(await suggestion.evaluate(node => document.activeElement === node));
     await suggestion.press('ArrowUp');
     assert.ok(await search.evaluate(node => document.activeElement === node));
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-search-suggestions.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-search-suggestions.png`) });
     await search.fill('');
     await press('q');
     await press('?');
@@ -735,7 +751,7 @@ async function textFields(browser) {
   try {
     // Each width and scheme has its own contexts, so they run side by side.
     await sideBySide([() => textFields(browser), () => homePagination(browser, origin), () => require('./home-pull-refresh.cjs')(browser, origin, output), () => require('./theme-boot.cjs')(browser, origin), () => require('./sidebar-collapse.cjs')(browser, origin), () => loginScreen(browser), () => returning(browser, true), () => returning(browser, false),
-      ...[true, false].flatMap(phone => ['light', 'dark'].map(scheme => async () => {
+      ...[true, false].flatMap(phone => preview.schemes.map(scheme => async () => {
         await screen(browser, phone, scheme);
         await queueGroups(browser, phone, scheme);
         await collectionControls(browser, phone, scheme);

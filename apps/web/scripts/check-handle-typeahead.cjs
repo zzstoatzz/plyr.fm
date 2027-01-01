@@ -1,6 +1,7 @@
 // The handle typeahead on sign in, at phone size with a finger: nothing is asked under two characters, the list
 // stays up between keystrokes, a lift on a row fills the field without signing in and shuts the list, a scroll
 // through the list picks nothing, and clearing then typing the same handle opens the list again.
+const preview = require('./preview.cjs');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { setup, serve, close } = require('./fixture-catalog.cjs');
@@ -16,7 +17,7 @@ const actors = [
   const origin = await serve();
   const browser = await chromium.launch();
   try {
-    for (const scheme of ['dark', 'light']) {
+    for (const scheme of preview.schemes) {
       const { page, errors } = await setup(browser, 390, 844, { phone: true, scheme });
       const asked = [];
       await page.route('https://typeahead.waow.tech/**', async route => {
@@ -48,7 +49,7 @@ const actors = [
       assert.ok(row.height <= 64, `rows stay compact (${row.height}px)`);
       const face = await options.first().locator('.avatar').boundingBox();
       assert.ok(face.width <= 40 && face.height <= 40, `faces stay small (${face.width}x${face.height})`);
-      await page.screenshot({ path: `${process.env.SCREENS_OUTPUT || '/tmp'}/typeahead-${scheme}.png` }).catch(() => {});
+      await preview(page, { path: `${process.env.SCREENS_OUTPUT || '/tmp'}/typeahead-${scheme}.png` }).catch(() => {});
 
       // a finger that moves off the row before lifting picks nothing
       const second = await options.nth(1).boundingBox();

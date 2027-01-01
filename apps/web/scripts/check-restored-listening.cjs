@@ -1,3 +1,4 @@
+const preview = require('./preview.cjs');
 const assert = require('node:assert/strict');
 const { mkdir } = require('node:fs/promises');
 const path = require('node:path');
@@ -20,7 +21,7 @@ async function verify(browser, origin, width, scheme) {
     await likeCount.click();
     const people = page.getByRole('group', { name: 'People who liked this track' });
     await people.getByRole('link', { name: 'a listener' }).waitFor();
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-likers.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-likers.png`) });
     await page.keyboard.press('Escape');
     await people.waitFor({ state: 'hidden' });
     await row.getByRole('button', { name: 'More actions for ' + tracks[0].metadata.title }).click();
@@ -42,13 +43,13 @@ async function verify(browser, origin, width, scheme) {
     const chipBox = await chip.boundingBox();
     assert.ok(chipBox.y >= cover.y && chipBox.y + chipBox.height <= cover.y + cover.height + 0.5, 'the comment sits on the cover, not over the title');
     await chip.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-cover-comment.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-cover-comment.png`) });
     await chip.click();
     const view = now.getByTestId('comments-view');
     await view.getByText('I love this moment.', { exact: true }).waitFor();
     assert.equal(await now.getByTestId('comments-toggle').getAttribute('aria-pressed'), 'true');
     await page.waitForTimeout(600);
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-comments-view.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-comments-view.png`) });
     if (phone) {
       const text = await view.getByText('I love this moment.', { exact: true }).boundingBox();
       const cdp = await context.newCDPSession(page);
@@ -61,7 +62,7 @@ async function verify(browser, origin, width, scheme) {
     await view.getByRole('button', { name: 'Show the cover', exact: true }).click();
     await view.waitFor({ state: 'hidden' });
     await now.getByTestId(width === 390 ? 'now-playing-facts' : 'now-playing-meta').waitFor();
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-now-playing.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-now-playing.png`) });
     await page.keyboard.press('Escape');
     await now.waitFor({ state: 'hidden' });
     assert.deepEqual(accountReads, [], 'anonymous browsing starts neither follow traversal nor PDS likes reads');
@@ -72,7 +73,7 @@ async function verify(browser, origin, width, scheme) {
   await mkdir(output, { recursive: true });
   const origin = process.env.NEXT_WEB_URL || await serve();
   const browser = await chromium.launch();
-  try { for (const width of [390, 1280, 1440]) for (const scheme of ['light', 'dark']) await verify(browser, origin, width, scheme); }
+  try { for (const width of [390, 1280, 1440]) for (const scheme of preview.schemes) await verify(browser, origin, width, scheme); }
   finally { await browser.close(); close(); }
   console.log('restored row actions, timed comments, nested dismissal and anonymous request bounds passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });

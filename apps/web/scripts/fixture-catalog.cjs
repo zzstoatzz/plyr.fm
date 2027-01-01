@@ -157,7 +157,7 @@ async function serve() {
 async function sideBySide(tasks) {
   const waiting = [...tasks];
   const lane = async () => { while (waiting.length) await waiting.shift()(); };
-  await Promise.all(Array.from({ length: Math.max(2, os.availableParallelism()) }, lane));
+  await Promise.all(Array.from({ length: os.availableParallelism() }, lane));
 }
 
 module.exports = { artistDid, atlas, tracks, collectionTracks, serveAudio, setup, serve, sideBySide, close: () => server.close() };

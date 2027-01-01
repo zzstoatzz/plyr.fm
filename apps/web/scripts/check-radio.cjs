@@ -1,9 +1,10 @@
+const preview = require('./preview.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
 process.env.PLAYER_DIST ??= path.resolve(__dirname, '../build');
-const { tracks, setup, serve, close } = require('./fixture-catalog.cjs');
+const { tracks, setup, serve, sideBySide, close } = require('./fixture-catalog.cjs');
 const { method, trackIdFromUri } = require('./xrpc-fixture.cjs');
 
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-svelte-radio';
@@ -129,7 +130,7 @@ async function stationFlow(browser, origin, width, scheme) {
     assert.ok(await grid.evaluate(node => node.scrollWidth === node.clientWidth));
     const rows = await grid.getByRole('button').evaluateAll(nodes => nodes.slice(0, 4).map(node => Math.round(node.getBoundingClientRect().top)));
     assert.equal(new Set(rows).size, width < 600 ? 2 : 1);
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-stations.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-stations.png`) });
 
     await grid.getByRole('button', { name: 'Listen to fresh radio', exact: true }).click();
     const now = page.getByRole('dialog', { name: 'Now playing' });
@@ -144,7 +145,7 @@ async function stationFlow(browser, origin, width, scheme) {
     await page.waitForFunction(() => navigator.mediaSession.playbackState === 'playing', null, { timeout: 5_000 }).catch(() => {});
     assert.deepEqual(await page.evaluate(() => { const meta = navigator.mediaSession.metadata; return meta && [meta.title, meta.album, navigator.mediaSession.playbackState]; }),
       [airing.metadata.title, 'fresh radio', 'playing'], 'radio fills the lock screen like any track');
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-live.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-live.png`) });
     assert.equal(new URL(page.url()).pathname, '/radio', 'tuning in from the lineup stays on the lineup');
     await now.getByRole('button', { name: 'share station' }).waitFor();
     await now.getByRole('button', { name: 'Pause', exact: true }).click();
@@ -177,7 +178,7 @@ async function stationFlow(browser, origin, width, scheme) {
     await dock.getByRole('slider', { name: 'Playback position' }).waitFor({ timeout: 5000 });
     await page.waitForFunction(() => window.media.some(media => !media.paused && media.src.includes('/audio.wav')));
     await page.getByRole('button', { name: 'Pause ' + airing.metadata.title, exact: true }).waitFor();
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-radio-to-track.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-radio-to-track.png`) });
 
     assert.deepEqual(appViewWrites, []);
     assert.deepEqual(errors, []);
@@ -200,7 +201,7 @@ async function linkedStationFlow(browser, origin, width) {
     await now.getByRole('button', { name: 'share station' }).waitFor();
     await now.getByRole('button', { name: 'leave radio' }).waitFor();
     await page.waitForTimeout(700); // let the sheet finish rising for the screenshot
-    await page.screenshot({ path: path.join(output, `${width}-linked-station.png`) });
+    await preview(page, { path: path.join(output, `${width}-linked-station.png`) });
     await now.getByRole('button', { name: 'Listen live', exact: true }).first().click();
     await page.waitForFunction(() => window.media.some(media => !media.paused));
     await page.waitForFunction(title => document.title.startsWith(title + ' · ') && document.title.endsWith(' · plyr.fm'), titles[slugs.indexOf('deep-cuts')]);
@@ -259,7 +260,7 @@ async function broadcastFlow(browser, origin, width) {
     await page.waitForFunction(() => navigator.mediaSession.playbackState === 'playing', null, { timeout: 5_000 }).catch(() => {});
     assert.deepEqual(await page.evaluate(() => { const meta = navigator.mediaSession.metadata; return meta && [meta.title, meta.artist, meta.album, meta.artwork.length, navigator.mediaSession.playbackState]; }),
       ['firehose', 'the atproto firehose, sonified', 'firehose radio', 1, 'playing'], 'the broadcast fills the lock screen');
-    await page.screenshot({ path: path.join(output, `${width}-firehose-live.png`) });
+    await preview(page, { path: path.join(output, `${width}-firehose-live.png`) });
     // a stream that drops (production's broadcaster hiccups) reconnects at the live edge instead of going quiet
     await page.evaluate(() => {
       const media = window.media.find(element => !element.paused);
@@ -309,7 +310,7 @@ async function accountingAndEmbeds(browser, origin) {
     await card.getByRole('button', { name: 'Pause' }).click();
     await page.waitForFunction(() => window.media.every(media => media.paused));
     assert.equal(await page.evaluate(async () => (await indexedDB.databases()).some(db => db.name === 'plyr-next-queue')), false);
-    await page.screenshot({ path: path.join(output, 'radio-embed.png') });
+    await preview(page, { path: path.join(output, 'radio-embed.png') });
 
     await page.setViewportSize({ width: 600, height: 140 });
     await page.goto(origin + '/embed/track/42');
@@ -320,7 +321,7 @@ async function accountingAndEmbeds(browser, origin) {
     await trackEmbed.getByRole('slider', { name: 'Playback position' }).fill('10');
     await page.waitForFunction(() => window.media.some(media => media.currentTime >= 9.5));
     assert.equal(await trackEmbed.getByRole('link', { name: tracks[0].metadata.title }).getAttribute('target'), '_blank');
-    await page.screenshot({ path: path.join(output, 'track-embed.png') });
+    await preview(page, { path: path.join(output, 'track-embed.png') });
     await page.setViewportSize({ width: 400, height: 380 });
     await page.goto(origin + '/embed/u/sketches.test');
     await page.getByRole('heading', { name: 'replyomatic' }).waitFor();
@@ -355,7 +356,7 @@ async function embedDial(browser, origin) {
     assert.equal(await dial.getByRole('tab', { name: 'slop' }).getAttribute('aria-selected'), 'true');
     await card.getByRole('button', { name: 'Pause' }).click();
     await page.waitForFunction(() => window.media.every(media => media.paused));
-    await page.screenshot({ path: path.join(output, 'radio-embed-dial.png') });
+    await preview(page, { path: path.join(output, 'radio-embed-dial.png') });
 
     await page.setViewportSize({ width: 356, height: 120 });
     await page.goto(origin + '/embed/radio?station=fresh');
@@ -365,7 +366,7 @@ async function embedDial(browser, origin) {
     await card.getByRole('button', { name: 'Listen live' }).click();
     await page.waitForFunction(() => window.media.some(media => !media.paused && media.src.includes('fresh-first')));
     await card.getByRole('button', { name: 'Pause' }).click();
-    await page.screenshot({ path: path.join(output, 'radio-embed-short.png') });
+    await preview(page, { path: path.join(output, 'radio-embed-short.png') });
 
     // the zzstoatzz.io panel grows the art; the narrowest frame still fits the whole dial and the play button
     for (const [width, height] of [[398, 360], [260, 220]]) {
@@ -376,7 +377,7 @@ async function embedDial(browser, origin) {
         const box = await control.boundingBox();
         assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `${width}x${height} shows every control`);
       }
-      await page.screenshot({ path: path.join(output, `radio-embed-${width}x${height}.png`) });
+      await preview(page, { path: path.join(output, `radio-embed-${width}x${height}.png`) });
     }
     assert.deepEqual(errors, []);
     console.log('radio embed switches stations on its dial and a short pinned frame plays without it');
@@ -388,17 +389,17 @@ async function embedDial(browser, origin) {
   const origin = await serve();
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   try {
-    // the desktop broadcast flow sits through a 31s off-air read; the other flows run meanwhile, each in its own context
-    await Promise.all([
-      broadcastFlow(browser, origin, 1280),
-      (async () => {
-        for (const width of [390, 1280]) for (const scheme of ['light', 'dark']) await stationFlow(browser, origin, width, scheme);
+    // Overlap the 31s off-air read with other flows when a second CPU is available.
+    await sideBySide([
+      () => broadcastFlow(browser, origin, 1280),
+      async () => {
+        for (const width of [390, 1280]) for (const scheme of preview.schemes) await stationFlow(browser, origin, width, scheme);
         await broadcastFlow(browser, origin, 390);
         for (const width of [390, 1280]) await linkedStationFlow(browser, origin, width);
         for (const width of [390, 1280]) await earlyPress(browser, origin, width);
         await accountingAndEmbeds(browser, origin);
         await embedDial(browser, origin);
-      })()
+      }
     ]);
   } finally { await browser.close(); close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

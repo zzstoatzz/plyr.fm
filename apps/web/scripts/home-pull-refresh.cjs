@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const preview = require('./preview.cjs');
 const { tracks, setup } = require('./fixture-catalog.cjs');
 
 // Drags a finger down the page with CDP touch events, since Playwright only taps.
@@ -59,7 +60,7 @@ async function homePullRefresh(browser, origin, output) {
 
       await drag(page, cdp, 220, 16, async () => {
         await pulledPast(60); // the page follows the finger down
-        await page.screenshot({ path: path.join(output, `390-${scheme}-pull-refresh.png`), clip: { x: 0, y: 0, width: 390, height: 300 } });
+        await preview(page, { path: path.join(output, `390-${scheme}-pull-refresh.png`), clip: { x: 0, y: 0, width: 390, height: 300 } });
       });
       await page.getByRole('status').filter({ hasText: '1 new track' }).waitFor();
       assert.equal(reads, 2, 'letting go past the line refreshes once');

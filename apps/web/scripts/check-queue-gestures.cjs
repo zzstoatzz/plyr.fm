@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
-const { setup, tracks, serve, close } = require('./fixture-catalog.cjs');
+const { setup, tracks, serve, sideBySide, close } = require('./fixture-catalog.cjs');
 
 const settled = page => page.waitForFunction(() => !document.getAnimations().some(animation => animation.playState === 'running' && animation.effect?.target?.closest?.('.upcoming-list')));
 const titles = locator => locator.evaluateAll(rows => rows.map(row => row.querySelector('.labels a')?.textContent));
@@ -207,15 +207,32 @@ async function sections(browser, origin) {
 async function pieces(browser, origin, phone) {
   const { context, page, errors } = await setup(browser, phone ? 390 : 1280, phone ? 844 : 900, { phone, scheme: phone ? 'dark' : 'light' });
   const shot = name => process.env.PIECES_SHOTS ? page.screenshot({ path: `${process.env.PIECES_SHOTS}/${phone ? 390 : 1280}-${name}.png` }) : undefined;
+  // A toast confirms the edit before IndexedDB commits it. Keep the hard
+  // navigations below, but don't tear down the page mid-write.
+  const saved = picks => page.waitForFunction(async expected => {
+    const read = request => new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    if (!(await indexedDB.databases()).some(db => db.name === 'plyr-next-queue')) return false;
+    const db = await read(indexedDB.open('plyr-next-queue'));
+    try {
+      const snapshots = await read(db.transaction('checkpoints').objectStore('checkpoints').getAll());
+      return snapshots.some(({ state }) => state?.tail && state.tail.from - state.index - 1 === expected);
+    } finally { db.close(); }
+  }, picks, { timeout: 5000, polling: 50 });
   await page.goto(`${origin}/u/${tracks[0].artist.did}`);
   await page.getByRole('button', { name: /^play /i }).first().click();
   await page.getByTestId('player-dock').getByRole('button', { name: 'Open now playing' }).waitFor();
+  await saved(0);
   await page.goto(`${origin}/playlist/fixture`);
   await page.getByRole('button', { name: 'Add Fixture playlist to queue' }).click();
   await page.getByText('queued Fixture playlist', { exact: true }).waitFor();
+  await saved(3);
   await page.goto(origin);
   await page.getByTestId('home-track-row').nth(4).getByRole('button', { name: /add .* to queue/i }).click();
   await page.getByTestId('toast').filter({ hasText: 'queued' }).waitFor();
+  await saved(4);
   await page.goto(`${origin}/queue`);
   const queue = page.getByRole('region', { name: 'Queue', exact: true });
   const heads = () => queue.locator('.queue-head[data-at]').evaluateAll(nodes => nodes.map(node => `${node.querySelector('h2, strong').textContent} ${node.querySelector('.count')?.textContent ?? ''}`.trim()));
@@ -308,7 +325,7 @@ async function shuffle(browser, origin) {
   console.log('phone: queued toast opens the queue, handle drag, hold-and-drag and swipe removal passed');
   await sections(browser, origin);
   console.log('phone: rows cross the keep playing label without covering it and land where the drag showed');
-  await Promise.all([pieces(browser, origin, true), pieces(browser, origin, false)]);
+  await sideBySide([true, false].map(phone => () => pieces(browser, origin, phone)));
   console.log('phone + desktop: each piece of the queue clears by itself and comes back whole, and keep playing is a button');
   await shuffle(browser, origin);
   console.log('desktop: shuffle reaches the rest of an album or artist page');

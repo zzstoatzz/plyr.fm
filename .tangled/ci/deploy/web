@@ -21,7 +21,7 @@ branch="$(jq -er '.result
   | select(.domains | all(. != "api.plyr.fm"))
   | .production_branch | select(test("^[A-Za-z0-9._/-]+$"))' <<< "$details")"
 echo "live before this: $(jq -er '.result.canonical_deployment | select(.environment == "production") | .id' <<< "$details")"
-npx --yes wrangler@4.158.0 pages deploy build --project-name plyr-fm-next --branch "$branch" --commit-hash "$TANGLED_SHA"
+npx --yes wrangler@4.160.1 pages deploy build --project-name plyr-fm-next --branch "$branch" --commit-hash "$TANGLED_SHA"
 
 got="$(mktemp -d)"
 for _ in {1..12}; do

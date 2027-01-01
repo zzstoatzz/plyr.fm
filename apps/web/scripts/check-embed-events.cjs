@@ -1,3 +1,4 @@
+const preview = require('./preview.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -177,7 +178,7 @@ const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-embed-screens';
       await context.close();
     }
 
-    for (const width of [390, 1280]) for (const scheme of ['light', 'dark']) {
+    for (const width of [390, 1280]) for (const scheme of preview.schemes) {
       const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme });
       const page = await context.newPage();
       const errors = [];
@@ -191,7 +192,7 @@ const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-embed-screens';
 
       await page.waitForFunction(() => Number(document.querySelectorAll('output')[1].textContent) > 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-      await page.screenshot({ path: path.join(output, `experiment-${width}-${scheme}.png`), fullPage: true });
+      await preview(page, { path: path.join(output, `experiment-${width}-${scheme}.png`), fullPage: true });
       assert.deepEqual(errors, []);
       await context.close();
     }

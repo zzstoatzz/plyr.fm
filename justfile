@@ -5,6 +5,15 @@ mod backend 'services/api'
 default:
     @just --list
 
+# verify CI reuse and deployment ordering offline
+check-ci:
+    bash scripts/test-ci-fetches.sh
+    bash scripts/test-ci-queue.sh
+
+# check client boundaries, parity and conventions with CI's runtime
+check-web-static:
+    bash scripts/check-web-static.sh
+
 # install the TypeScript packages the site and the iOS app share
 install:
     bun install --frozen-lockfile
@@ -30,7 +39,7 @@ check-api: backend::check
 
 [private]
 check-shared: install
-    for name in boundaries type-scale play-controls like-state track-identity pagination error-copy parity motion; do bun run --bun "check:$name" || exit 1; done
+    bash scripts/check-web-static.sh --bun
     cd packages/core && bun run --bun check && bun test --timeout 30000 ./tests
 
 # older branches have no hook config, and worktrees share the hook

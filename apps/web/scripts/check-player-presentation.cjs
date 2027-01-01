@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { tracks, setup, serve, close } = require('./fixture-catalog.cjs');
+const preview = require('./preview.cjs');
+const { tracks, setup, serve, sideBySide, close } = require('./fixture-catalog.cjs');
 const { method } = require('./xrpc-fixture.cjs');
 
 const output = process.env.SCREENS_OUTPUT || '/tmp/plyr-svelte-player-presentation';
@@ -38,7 +39,7 @@ async function dockKeepsTextBesideHeart(page, label) {
     assert.ok(boxes.title.width >= 4 * boxes.rem, `${label}: the dock title keeps room to read: ${facts}`);
     assert.ok(boxes.song.right <= boxes.controls.left + 0.5, `${label}: the dock's song side never runs under play: ${facts}`);
     if (boxes.like) assert.ok(boxes.like.width >= 32 && boxes.like.right <= boxes.controls.left + 0.5, `${label}: the heart keeps a full tap target in its own slot: ${facts}`);
-    if (subtitle === subtitles.at(-1)) await page.screenshot({ path: path.join(output, `${label.replace(/ /g, '-')}-dock-long-text.png`) });
+    if (subtitle === subtitles.at(-1)) await preview(page, { path: path.join(output, `${label.replace(/ /g, '-')}-dock-long-text.png`) });
     await page.evaluate(() => window.restoreDockText());
   }
 }
@@ -143,7 +144,7 @@ async function verify(browser, origin, width, scheme) {
     const waitAtRest = () => page.waitForFunction(() => !document.querySelector('dialog.now-sheet')?.style.transform);
     // The mouse leaves the dock after opening, so content scrolling under a parked pointer can't open a hover card.
     const open = async () => { await opener.click(); await page.mouse.move(1, 1); await dialog.waitFor(); await waitAtRest(); };
-    const capture = name => page.screenshot({ path: path.join(output, `${width}-${scheme}-${name}.png`) });
+    const capture = name => preview(page, { path: path.join(output, `${width}-${scheme}-${name}.png`) });
     const drag = await context.newCDPSession(page);
     const touch = (type, points = [], timestamp) => drag.send('Input.dispatchTouchEvent', {
       type, touchPoints: points.map(([x, y], id) => ({ x, y, id })), timestamp
@@ -437,7 +438,7 @@ async function tracklistKeepsItsPlace(browser, origin, width, height) {
       assert.deepEqual(await seen(), ['part 4', 'part 5', 'part 6'], `${label}: rests around the playing chapter`);
       if (beside) assert.equal((await facts()).scrolls, 0, `${label}: a long tracklist never makes the sheet scroll`);
       assert.equal(plays.long, plays.none, `${label}: a tracklist leaves the controls where they were`);
-      await page.screenshot({ path: path.join(output, `${label}-tracklist.png`) });
+      await preview(page, { path: path.join(output, `${label}-tracklist.png`) });
       await seek(81);
       await page.waitForFunction(() => document.querySelector('[data-testid="now-playing-chapters"] [aria-current]')?.textContent.includes('part 9'));
       await page.waitForTimeout(700);
@@ -447,7 +448,7 @@ async function tracklistKeepsItsPlace(browser, origin, width, height) {
       const open = await seen();
       assert.ok(open.includes('part 9') && open.length >= (beside ? 5 : 12), `${label}: opens around the playing chapter: ${open}`);
       if (beside) assert.equal((await facts()).scrolls, 0, `${label}: the open list scrolls inside itself, not the sheet`);
-      await page.screenshot({ path: path.join(output, `${label}-tracklist-open.png`) });
+      await preview(page, { path: path.join(output, `${label}-tracklist-open.png`) });
       await section.getByRole('button', { name: 'show less' }).click();
       await page.waitForTimeout(500);
       assert.deepEqual(await seen(), ['part 8', 'part 9', 'part 10'], `${label}: folds back to the playing chapter`);
@@ -466,8 +467,11 @@ async function tracklistKeepsItsPlace(browser, origin, width, height) {
   try {
     await dockAtTextSizes(browser, origin);
     await dockFollowsPress(browser, origin);
-    await Promise.all([[390, 760], [1280, 860], [1650, 1359]].map(size => tracklistKeepsItsPlace(browser, origin, ...size)));
-    for (const width of [390, 1280]) for (const scheme of ['light', 'dark']) await verify(browser, origin, width, scheme);
+    const sizes = [[390, 760], [1280, 860], [1650, 1359]];
+    await sideBySide(sizes.map(size => () => tracklistKeepsItsPlace(browser, origin, ...size)));
+    // The dark phone also tests 150% text. Desktop themes only change the previews.
+    for (const scheme of ['light', 'dark']) await verify(browser, origin, 390, scheme);
+    for (const scheme of preview.schemes) await verify(browser, origin, 1280, scheme);
   } finally {
     await browser.close();
     close();

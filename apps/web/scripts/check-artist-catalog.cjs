@@ -1,3 +1,4 @@
+const preview = require('./preview.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -135,7 +136,7 @@ async function verify(browser, origin, width, scheme) {
       await page.waitForFunction(before => window.catalogAudio.currentTime > before && !window.catalogAudio.paused, position);
       assert.equal(reads.playback, 1, 'route and tab changes leave the playing delivery alone');
     };
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-tracks.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-tracks.png`) });
 
     await tab('albums').click();
     await panel('albums').getByText('album catalog unavailable').waitFor();
@@ -153,7 +154,7 @@ async function verify(browser, origin, width, scheme) {
     assert.deepEqual({ tracks: reads.tracks, albums: reads.albums }, { tracks: 2, albums: 3 }, 'tab changes reuse the two loaded pages');
     assert.equal(new URL(page.url()).searchParams.get('tab'), 'albums');
     await continuity();
-    await page.screenshot({ path: path.join(output, `${width}-${scheme}-albums.png`) });
+    await preview(page, { path: path.join(output, `${width}-${scheme}-albums.png`) });
 
     await panel('albums').getByRole('link', { name: /Porch recordings/ }).click();
     await page.getByRole('heading', { name: 'Porch recordings' }).waitFor();
@@ -189,7 +190,7 @@ async function verify(browser, origin, width, scheme) {
     // CI runs each width as its own job; locally both run
     const widths = process.env.CATALOG_WIDTHS ? process.env.CATALOG_WIDTHS.split(',').map(Number) : [390, 1280];
     for (const width of widths) {
-      for (const scheme of ['light', 'dark']) await verify(browser, origin, width, scheme);
+      for (const scheme of width === 390 ? ['light', 'dark'] : preview.schemes) await verify(browser, origin, width, scheme);
     }
   } finally {
     await browser.close();

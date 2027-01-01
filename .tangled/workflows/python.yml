@@ -42,7 +42,8 @@ steps:
   - name: wheels install outside the workspace
     command: |
       .tangled/ci/box run '
-        git fetch -q --unshallow --tags origin || true
+        # Versioning needs tags and commit ancestry, not historical files.
+        git fetch -q --unshallow --tags --filter=tree:0 origin || true
         cd packages/python
         uv build --wheel --package plyrfm --out-dir /tmp/wheels && uv build --wheel --package plyrfm-mcp --out-dir /tmp/wheels
         cd /tmp

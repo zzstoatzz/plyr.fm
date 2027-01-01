@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 source .tangled/ci/lib.sh
 # the checks sign in with the test account, so only code that is on main runs them; a typed-in ref isn't proof
-git fetch -q --depth=100 origin main
+git fetch -q --no-tags --depth=100 --filter=tree:0 origin main
 commits=" $(git rev-list FETCH_HEAD | tr '\n' ' ')"
 if ! on_main || [[ "$commits" != *" ${TANGLED_SHA:?} "* ]]; then
   echo "nothing was checked: only commits on main check plyr.fm" >&2
@@ -18,7 +18,7 @@ case "${1:?}" in
   nightly) checks=(upload-consent playlist-making icon-packs jam like publish versions album-upload) ;;
   *) read -ra checks <<< "$1" ;; # any of apps/web/scripts/check-live-<name>.mjs
 esac
-bun install --frozen-lockfile
+install_web
 cd apps/web
 # a host with an IPv6 address gets 250 ms per try by default, and the machine has no IPv6 to fall back on
 export NODE_OPTIONS=--network-family-autoselection-attempt-timeout=5000

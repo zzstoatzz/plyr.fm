@@ -10,7 +10,8 @@ if ! on_main; then
   exec uv run scripts/build-atlas.py --dry-run
 fi
 : "${DATABASE_URL:?}"
-[[ -z "$(ahead atlas.yml deploy-api.yml)" ]] || { echo "an older build or an api deploy is running; try again after it" >&2; exit 1; }
+busy="$(ahead atlas.yml deploy-api.yml)"
+[[ -z "$busy" ]] || { echo "an older build or an api deploy is running; try again after it" >&2; exit 1; }
 flags=(${TURBOPUFFER_API_KEY:+--seed-turbopuffer})
 [[ "${TANGLED_INPUT_RELAYOUT:-}" != true ]] || flags+=(--relayout)
 uv run scripts/build-atlas.py "${flags[@]}"

@@ -4,6 +4,8 @@
 # stops the others.
 set -uo pipefail
 cd "$(dirname "$0")/../../apps/web"
+# CI discards its temporary output. Local runs keep previews.
+if [[ ${CI:-} == true ]]; then export PLYR_SAVE_PREVIEWS="${PLYR_SAVE_PREVIEWS:-0}"; fi
 checks="
 2|shell|node scripts/check-shell.cjs
 2|page-fit|bun run check:page-fit && bun run check:playing-levels

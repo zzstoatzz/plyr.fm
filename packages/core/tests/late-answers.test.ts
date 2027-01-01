@@ -288,10 +288,15 @@ check('a drag made while paused and offline is kept', { positionMs: 10_000, play
   assert.equal(tab.remote().positionMs, 150_000);
 });
 
-for (const output of ['tab', 'phone'] as const) check(`a drag moves a song started here while the queue was away (the sound was last on the ${output})`, { output, positionMs: 50_000 }, async tab => {
+async function playOffline(tab: Tab, duration: number) {
   tab.drop(); await turn();
-  tab.model.play(song('new', 200));
-  await new Promise(resolve => setTimeout(resolve, 5_050)); // it waits this long for the queue before playing on its own
+  tab.model.play(song('new', duration)); await turn();
+  shows(tab, 'new', 0, true);
+  assert.ok(tab.target.playing(), 'the sound starts here without waiting for the queue');
+}
+
+for (const output of ['tab', 'phone'] as const) check(`a drag moves a song started here while the queue was away (the sound was last on the ${output})`, { output, positionMs: 50_000 }, async tab => {
+  await playOffline(tab, 200);
   tab.hear(86); tab.drag(77); await turn();
   shows(tab, 'new', 77, true);
   assert.equal(tab.target.position(), 77, 'the sound moved, not just the scrubber');
@@ -315,9 +320,7 @@ for (const away of [false, true]) check(`a drag made while the track is still lo
 });
 
 check('pause, play and next work on a song started here while the queue was away', { output: 'phone', positionMs: 50_000 }, async tab => {
-  tab.drop(); await turn();
-  tab.model.play(song('new', 200));
-  await new Promise(resolve => setTimeout(resolve, 5_050));
+  await playOffline(tab, 200);
   tab.model.command({ action: 'pause' });
   shows(tab, 'new', 0, false);
   tab.model.command({ action: 'play' });
@@ -362,10 +365,7 @@ for (const taken of [true, false]) check(`a pick whose answer was lost with the 
 });
 
 check('a new song started offline survives the connection dropping again', { positionMs: 90_000 }, async tab => {
-  tab.drop(); await turn();
-  tab.model.play(song('new', 400));
-  await new Promise(resolve => setTimeout(resolve, 5_050)); // it waits this long for the queue before playing on its own
-  shows(tab, 'new', 0, true);
+  await playOffline(tab, 400);
   await tab.reconnect(); tab.drop(); await turn();
   tab.hear(7);
   await tab.reconnect(); await tab.settle();
