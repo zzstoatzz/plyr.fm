@@ -3,6 +3,7 @@ import { isGatedTrack } from '@plyr/next-core/gated-warm';
 import { useBlockedQueue } from './moderation/blocked-queue';
 import { recordPlayback, tracePlayback, urlHost } from '@plyr/next-core/playback-diagnostics';
 import { LoadingWatchdog } from './loading-watchdog';
+import { afterSilence, SILENT_MS } from './silent-start';
 import { StoppedSound } from './stopped-sound';
 import { artistName } from '@plyr/next-core/artist-name';
 import { trackArtwork } from '@plyr/next-core/artwork';
@@ -140,6 +141,8 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   }, hiddenTags);
 
   const audioIntent = useRef(0), wantsAudio = useRef(false);
+  // the load given up on without a sound: its player is stuck and nothing listens to it any more, so play loads it again
+  const silent = useRef(-1);
   /** What the player itself says when a song was asked for and nothing is heard, for the report. */
   function noteSilence(event: string) {
     const { timeControlStatus, reasonForWaitingToPlay, isBuffering } = player.currentStatus;
@@ -148,6 +151,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
   function startAudio() {
     wantsAudio.current = true; setHushed(undefined);
     audioIntent.current++; clearTimeout(handoff.current);
+    if (silent.current === sequence.current && current) { silent.current = -1; void reload(queue, index, sequence.current, player.currentTime); return; }
     if (player.isLoaded && !player.playing) {
       const source = sequence.current, intent = audioIntent.current;
       setStarting(source);
@@ -498,7 +502,7 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
     const { resolving, starting, personal } = watched.current;
     recordPlayback('stuck loading', { resolving, starting: starting !== null, ...personal.diagnose(), playing: player.playing, loaded: player.isLoaded });
     personal.unstick();
-    sequence.current++;
+    silent.current = ++sequence.current;
     player.pause();
     setResolving(false);
     setStarting(null);
@@ -528,9 +532,12 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
 
   useEffect(() => {
     if (starting === null) return;
+    const askedAt = Date.now();
     const timeout = setTimeout(() => {
       if (starting !== sequence.current) return;
       noteSilence('gave up on sound');
+      const again = afterSilence({ waitedMs: Date.now() - askedAt, paused: player.currentStatus.timeControlStatus === 'paused' }) === 'again';
+      silent.current = starting;
       player.pause();
       setStarting(null);
       if (!privateMode.current) console.warn('[playback] startup timeout', { request: starting, track: current?.id, loaded: player.isLoaded, position: player.currentTime });
@@ -538,13 +545,13 @@ export function PlaybackProvider({ children, playThrough, keepPlaying, hiddenTag
       const message = 'playback took too long to start';
       // pressed play on a song whose sound ran out partway: the player waits for the connection longer than this does
       const partway = player.currentTime > 0 || broken.current?.request === starting;
-      if (partway && !privateMode.current && !jam.active() && wantsAudio.current && current) {
+      if ((partway || again) && !privateMode.current && !jam.active() && wantsAudio.current && current) {
         failures.report(current, 'startup', message, starting);
         void goOnWith(queue, index, starting, message);
         return;
       }
       fail('startup', message);
-    }, 15_000);
+    }, SILENT_MS);
     return () => clearTimeout(timeout);
   }, [current?.id, player, starting]);
 
