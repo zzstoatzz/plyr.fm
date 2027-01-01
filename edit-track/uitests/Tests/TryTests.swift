@@ -168,6 +168,6 @@ final class TryTests: XCTestCase {
     let jam = button("Start a jam"); check(jam.waitForExistence(timeout: 8), "now playing is still there"); jam.tap(); sleep(2); shot("jam-sheet")
     app.buttons["Close"].firstMatch.tap(); sleep(1)
     menu(); button("go to artist").tap(); sleep(3); shot("artist")
-    tabsAnswer("after")
+    tabsAnswer("after"); tabsAnswer("again")
   }
 }

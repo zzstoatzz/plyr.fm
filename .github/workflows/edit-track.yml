@@ -15,13 +15,15 @@ env:
 jobs:
   try:
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: before, mac: macos-26, dark: '1', size: '', tests: test01FromNowPlaying, fix: '' }
-          - { name: after, mac: macos-26, dark: '1', size: '', tests: test01FromNowPlaying test02TheRest, fix: '1' }
+          - { name: before-a, mac: macos-26, dark: '1', size: '', tests: test01FromNowPlaying test02TheRest, fix: '' }
+          - { name: before-b, mac: macos-26, dark: '1', size: '', tests: test01FromNowPlaying test02TheRest, fix: '' }
+          - { name: after-a, mac: macos-26, dark: '1', size: '', tests: test02TheRest, fix: '1' }
+          - { name: after-b, mac: macos-26, dark: '1', size: '', tests: test02TheRest, fix: '1' }
     steps:
       - name: the newest Xcode 26
         run: |
