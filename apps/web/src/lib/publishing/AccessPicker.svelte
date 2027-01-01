@@ -13,7 +13,7 @@
   // the same section in upload, album upload and edit track.
   let { access = $bindable(), options = $bindable(), title, disabled = false, checked = false, needsSignIn, plyrStorage = false, needsSettings, selling = true, warning, locked, album, shared = !!album, dense = false, stores = $bindable(NO_STORES) }: {
     access: AccessDraft; options: UploadOptions; title: string; disabled?: boolean;
-    /** plyr.fm storage serves the file publicly, so downloads stay on */
+    /** a new upload going to plyr.fm storage, which takes it only with downloads on; once it's up they can change */
     plyrStorage?: boolean;
     /** a sign-in link when this session can't save buy links */
     needsSettings?: string;

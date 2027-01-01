@@ -164,7 +164,10 @@ export function downloadChoices(access: AccessDraft) {
   return access.closed ? DOWNLOAD_CHOICES.filter(choice => choice.value === 'supporters' || choice.value === 'off') : DOWNLOAD_CHOICES;
 }
 
-/** the download setting in effect: what the artist picked, if this track can have it, else its default */
+/**
+ * the download setting in effect: what the artist picked, if this track can have it, else its default.
+ * `plyrStorage` is for a new upload only: storage takes one with downloads on, and a saved track keeps its own setting.
+ */
 export function downloadsFor(access: AccessDraft, picked: DownloadPolicy | undefined, plyrStorage = false): DownloadPolicy {
   if (plyrStorage) return 'open';
   if (access.closed) return picked === 'supporters' ? 'supporters' : 'off';

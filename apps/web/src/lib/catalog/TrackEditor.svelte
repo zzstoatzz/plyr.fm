@@ -324,7 +324,7 @@
     <div class="fields">
       <div class="who">
       {#if track}
-        <AccessPicker dense bind:access bind:options title={title || track.metadata.title} disabled={busy || confirm} {checked} {plyrStorage} selling={false} shared={choice?.shared} {warning} locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
+        <AccessPicker dense bind:access bind:options title={title || track.metadata.title} disabled={busy || confirm} {checked} selling={false} shared={choice?.shared} {warning} locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
         {#if choice?.shared && audience === 'supporters'}<p class="subtle note">this track shares its ways in with others it was closed with, so changing them changes those too.</p>{/if}
         {#if choice?.others.length}<p class="subtle note">also set up elsewhere, and left as it is: {choice.others.map(describePolicy).join(', ')}.</p>{/if}
       {/if}

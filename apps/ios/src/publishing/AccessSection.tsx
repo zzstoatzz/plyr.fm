@@ -20,7 +20,7 @@ const ICONS: Record<Choice, Icon> = { bought: Tag, supporter: Supporter, signedI
 export function AccessSection({ access, onChange, options, onOptions, plyrStorage, needsSettings, title, disabled, checked, needsSignIn, selling = true, warning, locked, returnTo = '/upload', album, shared = !!album, dense, onStores }: {
   access: AccessDraft; onChange: (access: AccessDraft) => void; title: string;
   options: UploadOptions; onOptions: (options: UploadOptions) => void;
-  /** plyr.fm storage serves the file openly, so downloads stay on */ plyrStorage?: boolean; /** sign in again before buy links can save */ needsSettings?: boolean;
+  /** a new upload going to plyr.fm storage, which takes it only with downloads on; once it's up they can change */ plyrStorage?: boolean; /** sign in again before buy links can save */ needsSettings?: boolean;
   disabled?: boolean; /** show each way's problem, after a submit tried */ checked?: boolean; /** sign in again before this kind of track can publish */ needsSignIn?: boolean;
   /** offer "where else you sell it"; edit track leaves it to the selling settings */ selling?: boolean;
   /** what saving this choice does to people who could listen before */ warning?: string; /** why who can listen can't change for this track */ locked?: string;

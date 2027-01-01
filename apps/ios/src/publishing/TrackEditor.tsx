@@ -293,7 +293,7 @@ function TrackForm({ auth, data, reload, feedback, deleted: leaveDeleted, reveal
     <View style={{ gap: 8 }} onLayout={event => { if (!revealed.current) { revealed.current = true; scrollTo?.(Math.max(0, event.nativeEvent.layout.y - 8)); } }}>
       <AccessSection dense access={access} onChange={next => { setAccess(next); setError(undefined); }} options={options} onOptions={setOptions}
        title={title || track.metadata.title}
-        disabled={busy || conflict} checked={checked} plyrStorage={plyrStorage} selling={false} shared={choice.shared} warning={warning}
+        disabled={busy || conflict} checked={checked} selling={false} shared={choice.shared} warning={warning}
         locked={plyrStorage ? 'this track’s audio is stored on plyr.fm, so it stays open to everyone.' : undefined} />
       {choice.shared && audience === 'supporters' && <Copy>this track shares its ways in with others it was closed with, so changing them changes those too.</Copy>}
       {!!choice.others.length && <Copy>also set up elsewhere, and left as it is: {choice.others.map(describePolicy).join(', ')}.</Copy>}

@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { pickAlone } from '../src/access/audience.ts';
 import { createTrackMoves, privateRecordFrom, rulesPlan, type MovePorts } from '../src/access/move.ts';
 import type { Policy, Rule } from '../src/access/policy.ts';
-import { choiceChanged, settleMove, trackChoice } from '../src/access/track-choice.ts';
+import { choiceChanged, choiceDownloads, settleMove, trackChoice } from '../src/access/track-choice.ts';
+import { downloadsFor } from '../src/publishing/upload-access.ts';
 
 const DID = 'did:plc:artist';
 const config = { NSID: { track: 'fm.plyr.track' }, AUDIO_SPACE_TYPE: 'fm.plyr.audio', SPACE_MANAGING_APP: 'did:web:plyr.fm#space', PRIVATE_SPACE_TYPE: 'fm.plyr.privateMedia' };
@@ -220,4 +221,13 @@ test('a track moved to only you and back is the track it was', async () => {
   assert.deepEqual(choice.options, { listed: false, downloads: 'off' });
   await moves.move('r1', 'only-you', 'everyone');
   assert.deepEqual(state.public, full);
+});
+
+test('a saved track in plyr.fm storage shows and keeps the download setting it has', async () => {
+  const track = { record: { uri: `at://${DID}/fm.plyr.track/r1` }, access: { visibility: 'public' } } as never;
+  for (const downloadPolicy of ['open', 'ask', 'supporters', 'off'] as const) {
+    const choice = await trackChoice(track, { audioUrl: 'https://api.plyr.fm/audio/1', downloadPolicy }, 'fm.plyr.audio', async () => []);
+    assert.equal(downloadsFor(choice.access, choice.options.downloads), downloadPolicy);
+    assert.equal(choiceDownloads(choice.access, choice.options), downloadPolicy);
+  }
 });
