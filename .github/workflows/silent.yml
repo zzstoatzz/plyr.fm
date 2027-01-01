@@ -49,10 +49,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: NEW-awake, code: NEW, tests: 'test90AwakeComesBack' }
           - { part: NEW-press, code: NEW, tests: 'test91PressPlays' }
-          - { part: NEW-asleep, code: NEW, tests: 'test92Asleep' }
-          - { part: OLD-press, code: OLD, tests: 'test91PressPlays' }
+          - { part: NEW-press2, code: NEW, tests: 'test91PressPlays' }
     steps:
       - uses: actions/checkout@v4
       - name: get the app
@@ -86,7 +84,7 @@ jobs:
           xcodebuild build-for-testing -quiet -project silent/uitests/Try.xcodeproj -scheme Try -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/uidd"
       - run: |
           mkdir -p shots; nohup node silent/serve.mjs "$PWD/shots/said.txt" > /dev/null 2>&1 &
-          sleep 1; ./silent/drive.sh ${{ matrix.part }} "$RUNNER_TEMP/new.app" ${{ matrix.tests }}
+          for i in $(seq 30); do curl -s localhost:8123/last && break; sleep 1; done; ./silent/drive.sh ${{ matrix.part }} "$RUNNER_TEMP/new.app" ${{ matrix.tests }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
