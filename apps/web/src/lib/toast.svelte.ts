@@ -2,7 +2,7 @@ import { toastStore, type Toast as StoredToast } from '@plyr/next-core/toast-sto
 
 export type { ToastType } from '@plyr/next-core/toast-store';
 /** stays: it happens right here, so it isn't drawn as a way to somewhere else */
-export interface ToastAction { label: string; run: () => void; stays?: boolean }
+export interface ToastAction { label: string; run: () => void; stays?: boolean; /** whoever it's about, in place of the icon; '' when they have no picture */ face?: string }
 export type Toast = StoredToast<ToastAction>;
 
 const store = toastStore<ToastAction>(0);

@@ -34,6 +34,8 @@ export type Auth<Rpc> = {
 	closing: boolean;
 	reporting: boolean;
 	moderating: boolean;
+	/** may read its own notifications and mark them read */
+	notifications: boolean;
 	groupProof?: boolean;
 	error: string | null;
 	scopeRejected: boolean;
@@ -43,7 +45,7 @@ export function createAuthState<Rpc>(config: AuthConfig, createRpc: (agent: Agen
 	const { BASE_SCOPE_PARTS, SCOPE_PARTS, hasJamGrant, hasJamWriteGrant, hasJamEndGrant, hasSyncGrant, hasPrivatePublishGrant, hasPrivateDeleteGrant, hasPrivateEditGrant, hasUploadGrant, hasDownloadGrant, hasPolicyGrant, hasCommentGrant, hasPreferencesGrant, hasCloseGrant, hasReportGrant, hasModeratorGrant, hasPlaylistGrant } = config;
 	const initial: Auth<Rpc> = {
 		did: null, ready: false, handle: null, agent: null, rpc: null,
-		jamSpace: false, jamRecords: false, jamEnding: false, accountSync: false, privatePublishing: false, privateDeleting: false, privateEditing: false, uploadStorage: false, supporterDownloads: false, policyEditing: false, commenting: false, playlistSpaces: false, feedPreferences: false, iconPacks: false, closing: false, reporting: false, moderating: false, error: null, scopeRejected: false
+		jamSpace: false, jamRecords: false, jamEnding: false, accountSync: false, privatePublishing: false, privateDeleting: false, privateEditing: false, uploadStorage: false, supporterDownloads: false, policyEditing: false, commenting: false, playlistSpaces: false, feedPreferences: false, iconPacks: false, closing: false, reporting: false, moderating: false, notifications: false, error: null, scopeRejected: false
 	};
 
 	let state = initial;
@@ -63,7 +65,7 @@ export function createAuthState<Rpc>(config: AuthConfig, createRpc: (agent: Agen
 
 	function setAuth(did: Did, granted: Agent, scope: string) {
 		const agent = readsAnswerInTime(signsUnderHeldNames(granted, scope, config.AUDIENCE_ALIASES));
-		update({ ...initial, ready: true, did, agent, rpc: createRpc(agent), jamSpace: hasJamGrant(scope), jamRecords: hasJamWriteGrant(scope), jamEnding: hasJamEndGrant(scope, did), accountSync: hasSyncGrant(scope), privatePublishing: hasPrivatePublishGrant(scope, did), privateDeleting: hasPrivateDeleteGrant(scope, did), privateEditing: hasPrivateEditGrant(scope, did), uploadStorage: hasUploadGrant(scope), supporterDownloads: hasDownloadGrant(scope), policyEditing: hasPolicyGrant(scope), commenting: hasCommentGrant(scope), playlistSpaces: hasPlaylistGrant(scope, did), feedPreferences: hasPreferencesGrant(scope), iconPacks: hasIconPackGrant(scope), closing: hasCloseGrant(scope, did), reporting: hasReportGrant(scope), moderating: hasModeratorGrant(scope), groupProof: config.hasGroupProofGrant(scope) });
+		update({ ...initial, ready: true, did, agent, rpc: createRpc(agent), jamSpace: hasJamGrant(scope), jamRecords: hasJamWriteGrant(scope), jamEnding: hasJamEndGrant(scope, did), accountSync: hasSyncGrant(scope), privatePublishing: hasPrivatePublishGrant(scope, did), privateDeleting: hasPrivateDeleteGrant(scope, did), privateEditing: hasPrivateEditGrant(scope, did), uploadStorage: hasUploadGrant(scope), supporterDownloads: hasDownloadGrant(scope), policyEditing: hasPolicyGrant(scope), commenting: hasCommentGrant(scope), playlistSpaces: hasPlaylistGrant(scope, did), feedPreferences: hasPreferencesGrant(scope), iconPacks: hasIconPackGrant(scope), closing: hasCloseGrant(scope, did), reporting: hasReportGrant(scope), moderating: hasModeratorGrant(scope), notifications: config.hasNotificationGrant(scope), groupProof: config.hasGroupProofGrant(scope) });
 		void didDocument(did).then(doc => {
 			if (state.agent !== agent) return;
 			update({ ...state, handle: doc.alsoKnownAs?.find(value => value.startsWith('at://'))?.slice(5) ?? null });

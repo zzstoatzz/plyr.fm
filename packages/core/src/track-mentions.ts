@@ -52,6 +52,12 @@ export function recordPage(uri: string): string | null {
 	return rkey && Object.hasOwn(RECORD_PAGES, collection) ? RECORD_PAGES[collection](did, rkey) : null;
 }
 
+/** How an app is named and drawn, from the start of its NSIDs: `app.bsky` is bsky.app. */
+export function mentionApp(app: string): Pick<MentionRow, 'domain' | 'icon'> {
+	const [top, name] = app.toLowerCase().split('.');
+	return { domain: `${name}.${top}`, icon: `${audioOrigin}/apps/${top}.${name}` };
+}
+
 /** One page of rows with their names, faces and words, so a row never shows up as nobody and fills in later. */
 export async function mentionRows(found: MentionAccounts, request: typeof fetch = fetch): Promise<TrackMentions> {
 	const [people, posts] = await Promise.all([
@@ -63,12 +69,11 @@ export async function mentionRows(found: MentionAccounts, request: typeof fetch 
 		const left = records.filter(({ uri }) => collectionOf(uri) !== POST || !posts || posts.has(uri));
 		const summary = kindsLabel(kinds.map(({ collection, count }) => ({ collection, count: collection === POST ? count - (records.length - left.length) : count })));
 		if (!left.length || !summary) return [];
-		const [top, name] = app.toLowerCase().split('.');
 		const links = left.flatMap(({ uri, title, url }): MentionLink[] => {
 			const href = recordPage(uri) ?? (url?.startsWith('https://') ? url : null);
 			return href ? [{ uri, href, text: posts?.get(uri) || title || '', date: recordDate(uri) }] : [];
 		});
-		return [{ key: `${did} ${app}`, did, ...(people.get(did) ?? { name: 'someone' }), domain: `${name}.${top}`, icon: `${audioOrigin}/apps/${top}.${name}`, summary, date: recordDate(left[0].uri), links }];
+		return [{ key: `${did} ${app}`, did, ...(people.get(did) ?? { name: 'someone' }), ...mentionApp(app), summary, date: recordDate(left[0].uri), links }];
 	});
 	// what bluesky no longer has, or this listener blocked, isn't in the list either; later pages can't be known yet
 	return { object: 'list', total: found.cursor ? found.total : data.length, data, has_more: !!found.cursor, next_cursor: found.cursor ?? null };

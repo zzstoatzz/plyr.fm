@@ -7,7 +7,7 @@ const never = () => false;
 const config = {
   BASE_SCOPE_PARTS: [], SCOPE_PARTS: [], SYNC_SCOPE_PARTS: [], AUDIENCE_ALIASES: new Map(),
   hasJamGrant: never, hasJamWriteGrant: never, hasJamEndGrant: never, hasSyncGrant: never, hasPrivatePublishGrant: never, hasPrivateDeleteGrant: never, hasPrivateEditGrant: never, hasUploadGrant: never,
-  hasDownloadGrant: never, hasPolicyGrant: never, hasCommentGrant: never, hasPreferencesGrant: never, hasCloseGrant: never, hasReportGrant: never, hasModeratorGrant: never, hasGroupProofGrant: never, hasPlaylistGrant: never
+  hasDownloadGrant: never, hasPolicyGrant: never, hasCommentGrant: never, hasPreferencesGrant: never, hasCloseGrant: never, hasReportGrant: never, hasModeratorGrant: never, hasNotificationGrant: never, hasGroupProofGrant: never, hasPlaylistGrant: never
 } as unknown as AuthConfig;
 const agent = () => ({ handle: async () => new Response('{}') });
 

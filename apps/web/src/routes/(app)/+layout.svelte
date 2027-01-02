@@ -29,6 +29,7 @@
 	import { noteNavigation } from '$lib/ui/opened-from';
 	import { pdsAudio } from '$lib/account/pds-audio.svelte';
 	import { createDockPull } from '$lib/dock-pull';
+	import { notifications } from '$lib/notifications.svelte';
 	import { navCollapsed, setNavCollapsed } from '$lib/nav';
 	import { backCloses } from '$lib/ui/back-closes';
 	import '../../app.css';
@@ -173,8 +174,9 @@
 		const stopEndedJams = auth.subscribe(() => endedJams.account());
 		const stop = player.mount();
 		const stopSpeedLog = runSpeedLog();
+		const stopNotifications = notifications.watch();
 		void restoreAuth();
-		return () => { cancelFocusRestore?.(); unsubscribe(); stopEndedJams(); endedJams.stop(); stop(); stopSpeedLog(); stopPrefs(); };
+		return () => { stopNotifications(); cancelFocusRestore?.(); unsubscribe(); stopEndedJams(); endedJams.stop(); stop(); stopSpeedLog(); stopPrefs(); };
 	});
 	const endedJams = createJamCleanup(authConfig).watch(auth.getAuth);
 	$effect(() => { endedJams.jam(player.jam); });
@@ -363,6 +365,11 @@
 				<Icon name="upload" filled={page.url.pathname === '/upload'} size={22} /><span class="label">upload</span>
 			</a>
 		{/if}
+		{#if did}
+			<a class="desktop-only" href="/notifications" class:active={page.url.pathname === '/notifications'} aria-current={page.url.pathname === '/notifications' ? 'page' : undefined}>
+				<span class="badged"><Icon name="bell" size={22} />{#if notifications.unread}<i class="new" role="img" aria-label="something new"></i>{/if}</span><span class="label">notifications</span>
+			</a>
+		{/if}
 		<p class="group-label desktop-only" aria-hidden="true">explore</p>
 		{#each explore as link (link.path)}
 			{@const active = page.url.pathname === link.path}
@@ -373,7 +380,7 @@
 		<div class="nav-spacer" aria-hidden="true"></div>
 		{#if did}
 			{#snippet chip()}
-				<span class="profile-avatar"><Artwork src={identity?.avatar} fallbackIcon="user" eager /></span>
+				<span class="badged"><span class="profile-avatar"><Artwork src={identity?.avatar} fallbackIcon="user" eager /></span>{#if notifications.unread}<i class="new phone-only" role="img" aria-label="new notifications"></i>{/if}</span>
 				<span class="tab-label label">you</span>
 				<span class="who"><strong>{identity?.name || (who.handle ? '@' + who.handle : 'your account')}</strong>{#if who.handle && identity?.name}<small>@{who.handle}</small>{/if}</span>
 			{/snippet}
@@ -444,6 +451,8 @@
 	nav .brand:hover { background: none; }
 	.profile-avatar { width: 1.375rem; flex: none; border-radius: 50%; overflow: hidden; }
 	.profile-avatar :global(svg) { width: 1.375rem; height: 1.375rem; }
+	.badged { position: relative; display: flex; flex: none; }
+	.new { position: absolute; top: -0.1rem; right: -0.1rem; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
 	.group-label { padding: 1.1rem 0.75rem 0.35rem; color: var(--faint); font-size: var(--t-12-8); font-weight: 600; line-height: 1; }
 	.who { display: none; }
 	main { min-width: 0; }
@@ -520,6 +529,7 @@
 		nav { z-index: 9; position: fixed; inset: auto 0.75rem var(--tab-gap); min-height: 0; height: 4rem; flex-direction: row; align-items: center; gap: 0; padding: 0 0.375rem; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 2rem; background: color-mix(in srgb, var(--surface) 72%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); box-shadow: 0 0.625rem 1.875rem rgb(0 0 0 / 0.18); }
 		nav :is(a, button) { flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 0.125rem; height: 3.375rem; min-height: 0; padding: 0.125rem; border-radius: 1.6875rem; font: 600 var(--t-10-5)/1.2 system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 		nav :is(a, button) span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		nav :is(a, button) .badged { overflow: visible; }
 		nav :is(a, button):hover { background: none; }
 		nav :is(a, button).active, nav :is(a, button).active:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 700; }
 		nav :is(a, button):focus-visible { outline-offset: -3px; }

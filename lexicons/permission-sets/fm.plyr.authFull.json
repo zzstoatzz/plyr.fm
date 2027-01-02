@@ -250,6 +250,30 @@
             "create",
             "delete"
           ]
+        },
+        {
+          "type": "permission",
+          "resource": "rpc",
+          "lxm": [
+            "fm.plyr.notification.listNotifications"
+          ],
+          "aud": "*"
+        },
+        {
+          "type": "permission",
+          "resource": "rpc",
+          "lxm": [
+            "fm.plyr.notification.getUnreadCount"
+          ],
+          "aud": "*"
+        },
+        {
+          "type": "permission",
+          "resource": "rpc",
+          "lxm": [
+            "fm.plyr.notification.updateSeen"
+          ],
+          "aud": "*"
         }
       ]
     }

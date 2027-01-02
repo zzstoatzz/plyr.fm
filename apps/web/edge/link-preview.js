@@ -129,7 +129,7 @@ export async function atUriPath(pathname, api) {
 }
 
 const AI_TRAINING = ['GPTBot', 'ClaudeBot', 'CCBot', 'Google-Extended', 'Applebot-Extended', 'anthropic-ai', 'Bytespider'];
-const PRIVATE_PAGES = ['/portal', '/settings', '/library', '/liked', '/upload', '/edit-profile', '/edit-track', '/create-album', '/get-paid', '/login', '/queue', '/oauth', '/private', '/moderation', '/embed'];
+const PRIVATE_PAGES = ['/portal', '/notifications', '/settings', '/library', '/liked', '/upload', '/edit-profile', '/edit-track', '/create-album', '/get-paid', '/login', '/queue', '/oauth', '/private', '/moderation', '/embed'];
 
 /** search engines index plyr.fm itself; every other host (next., previews) stays out of results */
 export function robots(origin) {

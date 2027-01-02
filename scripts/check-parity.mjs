@@ -22,6 +22,7 @@ const webOnly = new Map([
   ['embed-bar', 'the player inside an album or playlist embed'],
   ['embed-closed', 'the way in, inside an embed whose album or playlist is closed'],
   ['load-more', 'web pages a list with a load more row; iOS lists page as they scroll'],
+  ['notification', 'the notifications page is on web first; the iPhone half comes later'],
   ['pull-refresh', 'the web pull-to-refresh shim; iOS lists use the native refresh control'],
   ['now-playing-details', 'web player layout hook (the scrolling column)'],
   ['now-playing-header', 'web player layout hook (the header people pull to dismiss)'],

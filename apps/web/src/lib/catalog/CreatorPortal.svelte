@@ -23,6 +23,7 @@
   import HoldYouHint from '$lib/account/HoldYouHint.svelte';
   import { loadAlbums, loadPrivateTracks, loadProfile, loadTracks, portalFor } from './portal';
   import CoverWall from './CoverWall.svelte';
+  import { notifications } from '$lib/notifications.svelte';
   import { shareLink } from '$lib/share';
 
   type Account = ReturnType<typeof auth.getAuth> & { did: string };
@@ -190,7 +191,10 @@
       <p class="subtle">{#if account.handle}<span>@{account.handle}</span>{' '}<span aria-hidden="true">·</span>{' '}{/if}<a href={publicPath}>view your page</a></p>
     </div>
     <a class="edit-profile" href="/edit-profile"><Icon name="edit" size={15} />edit profile</a>
-    <a class="head-settings" href="/settings" aria-label="settings"><Icon name="settings" size={21} /></a>
+    <div class="head-links">
+      <a class="head-settings bell" href="/notifications" aria-label={notifications.unread ? 'notifications, something new' : 'notifications'}><Icon name="bell" size={21} />{#if notifications.unread}<i class="new" aria-hidden="true"></i>{/if}</a>
+      <a class="head-settings" href="/settings" aria-label="settings"><Icon name="settings" size={21} /></a>
+    </div>
   </header>
   {#if totals && everything}
     <p class="numbers">
@@ -332,6 +336,9 @@
   .edit-profile { display: inline-flex; align-items: center; gap: 0.4rem; flex: none; min-height: 2.5rem; padding: 0 0.9rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 700; font-size: var(--t-14); white-space: nowrap; }
   .edit-profile:hover { background: var(--hover); text-decoration: none; }
   .head-settings { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; color: var(--muted); }
+  .head-links { display: flex; }
+  .bell { position: relative; }
+  .new { position: absolute; top: 0.55rem; right: 0.6rem; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
   .head-settings:hover { background: var(--hover); }
   .numbers { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin: 0.8rem 0 0; color: var(--muted); font-size: var(--t-14); }
   .numbers b { color: var(--text); font-variant-numeric: tabular-nums; }
@@ -389,7 +396,7 @@
     .head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'avatar who settings' 'avatar edit settings'; row-gap: 0.35rem; }
     .avatar { grid-area: avatar; align-self: center; }
     .who { grid-area: who; }
-    .head-settings { grid-area: settings; align-self: start; }
+    .head-links { grid-area: settings; align-self: start; }
     .edit-profile { grid-area: edit; justify-self: start; min-height: 2.25rem; padding: 0 0.75rem; }
     .actions { max-width: none; }
     .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -1rem; padding-inline: 1rem; }

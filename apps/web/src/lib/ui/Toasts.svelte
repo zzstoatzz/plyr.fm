@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { fade, fly } from '$lib/motion';
 	import { toast, type Toast } from '$lib/toast.svelte';
+	import Artwork from './Artwork.svelte';
 	import Icon from './Icon.svelte';
 	import JobPill from './JobPill.svelte';
 
@@ -49,8 +50,9 @@
 			<div class="toast" data-testid="toast" role={item.type === 'error' ? 'alert' : undefined} in:fly={{ y: phone() ? -8 : 8, spring: 'snap' }} out:fade={{ fade: 'slow' }}>
 				{#if item.action}
 					<button type="button" onclick={() => run(item)}>
-						<span class="icon {item.type}"><Icon name={icons[item.type]} size={16} /></span>
-						<span class="message" class:brief={item.type === 'success'}>{item.message}</span>
+						{#if item.action.face !== undefined}<span class="face"><Artwork src={item.action.face || undefined} fallbackIcon="user" eager /></span>
+						{:else}<span class="icon {item.type}"><Icon name={icons[item.type]} size={16} /></span>{/if}
+						<span class="message" class:brief={item.type === 'success' || item.action.face !== undefined}>{item.message}</span>
 						<span class="action">{item.action.label}{item.action.stays ? '' : ' ›'}</span>
 					</button>
 				{:else}
@@ -82,6 +84,7 @@
 	/* a long title in good news can't grow the message down over the cover; what went wrong is always said in full */
 	.brief { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 	.icon { display: grid; flex: none; color: var(--muted); }
+	.face { width: 1.75rem; flex: none; border-radius: 50%; overflow: hidden; margin-left: -0.2rem; }
 	.icon.success { color: var(--accent); }
 	.icon.error, .icon.warning { color: var(--danger); }
 	.action { flex: none; color: var(--accent); font-weight: 650; white-space: nowrap; }

@@ -39,6 +39,7 @@ export const {
   SCOPE_PARTS,
   MODERATION_AUDIENCE,
   MODERATION_METHODS,
+  NOTIFICATION_METHODS,
   MODERATION_GROUP,
   REPORT_SCOPE,
   MODERATOR_SCOPE_PARTS,
@@ -55,6 +56,7 @@ export const {
   PLAYLIST_SPACE_TYPE,
   PLAYLIST_SCOPE,
   hasPlaylistGrant,
+  hasNotificationGrant,
 } = createAuthConfig({
   siteUrl: process.env.EXPO_PUBLIC_SITE_URL,
   nsidPrefix: process.env.EXPO_PUBLIC_NSID_PREFIX,

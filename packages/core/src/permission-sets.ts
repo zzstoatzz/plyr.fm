@@ -48,6 +48,7 @@ function permissionFor(part: string): { permission: Permission; aud?: string } {
 		return { permission };
 	}
 	if (resource === 'rpc') {
+		if (params.get('aud') === '*') return { permission: { type: 'permission', resource: 'rpc', lxm: [positional], aud: '*' } };
 		return { permission: { type: 'permission', resource: 'rpc', lxm: [positional], inheritAud: true }, aud: params.get('aud') ?? undefined };
 	}
 	if (resource === 'space') {
@@ -66,7 +67,7 @@ function partFor(permission: Permission, aud: string): string {
 		for (const action of (permission.action as string[] | undefined) ?? []) query.append('action', action);
 		return `repo:${(permission.collection as string[])[0]}${query.size ? `?${query}` : ''}`;
 	}
-	if (permission.resource === 'rpc') return `rpc:${(permission.lxm as string[])[0]}?aud=${encodeURIComponent(aud)}`;
+	if (permission.resource === 'rpc') return `rpc:${(permission.lxm as string[])[0]}?aud=${permission.aud === '*' ? '*' : encodeURIComponent(aud)}`;
 	for (const name of ['authority', 'skey'] as const) if (permission[name]) query.append(name, permission[name] as string);
 	for (const name of ['collection', 'action', 'manage'] as const) for (const value of (permission[name] as string[] | undefined) ?? []) query.append(name, value);
 	return `space:${permission.spaceType}?${query}`;
