@@ -22,6 +22,9 @@ primary_region = "sjc"
   # listened to at the same time, and whichever is first wins. without this line there is one feed.
   # us-west first: a replay from us-east leaves out records that were deleted since
   INGEST_SECOND_STREAM_HOSTS = "jetstream2.us-west.bsky.network,jetstream1.us-west.bsky.network,jetstream2.us-east.bsky.network,jetstream1.us-east.bsky.network"
+  # every record in the network, for links to a track here. without this line no shares are found.
+  # its cursor is a time, so any of these can carry on where another stopped
+  INGEST_SHARE_STREAM_HOSTS = "stream.waow.tech,jetstream2.us-west.bsky.network,jetstream1.us-west.bsky.network,jetstream2.us-east.bsky.network,jetstream1.us-east.bsky.network"
   INDEX_MODE = "required"
   LIST_COLLECTION_NSID = "fm.plyr.list"
   LIKE_COLLECTION_NSID = "fm.plyr.like"

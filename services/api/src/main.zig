@@ -28,6 +28,7 @@ const postgres_play_metrics = @import("internal/metrics/postgres_play_metric_sto
 const postgres_platform_stats = @import("internal/metrics/postgres_platform_stats_store.zig");
 const postgres_artist_metrics = @import("internal/metrics/postgres_artist_metric_store.zig");
 const repair_runner = @import("internal/ingest/repair_runner.zig");
+const share_feed = @import("internal/ingest/share_feed.zig");
 const stream_runner = @import("internal/ingest/stream_runner.zig");
 const FeedLag = @import("internal/ingest/feed_lag.zig").FeedLag;
 const catalog_reconcile_runner = @import("internal/ingest/catalog_reconcile_runner.zig");
@@ -339,7 +340,10 @@ pub fn main() !void {
             duration_probe.spawnBeside(io, allocator, store.pool);
             waveform_probe.spawnBeside(io, allocator, store.pool);
             var lags: [stream_runner.cursor_sources.len]FeedLag = @splat(.{});
-            ingest_heartbeat.spawnBeside(io, store.pool, &lags);
+            var share_lag: FeedLag = .{};
+            ingest_heartbeat.spawnBeside(io, store.pool, &lags, &share_lag);
+            if (settings.share_stream_hosts) |hosts|
+                try share_feed.spawnBeside(io, allocator, store.pool, hosts, settings.track_collection, &share_lag);
             actor_identity_refresher.spawnBeside(io, allocator, store.pool);
             const first: stream_runner.Feed = .{ .hosts = settings.stream_hosts, .lag = &lags[0] };
             const feeds: []const stream_runner.Feed = if (settings.second_stream_hosts) |hosts|
@@ -393,7 +397,10 @@ test {
     _ = @import("internal/atproto/service_auth.zig");
     _ = @import("internal/atproto/space_uri.zig");
     _ = @import("api/bearer.zig");
+    _ = @import("internal/ingest/share_feed.zig");
     _ = @import("internal/notification/postgres_store.zig");
+    _ = @import("internal/share/shared_record.zig");
+    _ = @import("internal/share/postgres_store.zig");
     _ = @import("internal/notification/service.zig");
     _ = @import("internal/space/managed_space.zig");
     _ = @import("internal/space/network.zig");

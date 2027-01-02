@@ -1,5 +1,5 @@
 //! PostgreSQL notifications: one list per account, newest first, that triggers
-//! keep in step with the records (migration 0099), plus one read-watermark row
+//! keep in step with the records (migrations 0099 and 0100), plus one read-watermark row
 //! per account. Every read is one trip and walks only the rows it returns.
 //!
 //! Each notification sorts by its record's createdAt, clamped to when plyr
@@ -152,6 +152,11 @@ fn decodeRow(allocator: std.mem.Allocator, row: anytype, request: store_module.L
         .{ .text = text, .timestamp_ms = try row.get(i64, 13) }
     else
         null;
+    const share: ?store_module.Share = if (try duplicateOptional(allocator, try row.get(?[]const u8, 14))) |app| .{
+        .app = app,
+        .text = try duplicateOptional(allocator, try row.get(?[]const u8, 15)),
+        .url = try duplicateOptional(allocator, try row.get(?[]const u8, 16)),
+    } else null;
 
     // the projection's own invariants, checked rather than trusted
     const parsed = zat.AtUri.parse(uri) orelse return error.CorruptUri;
@@ -160,10 +165,11 @@ fn decodeRow(allocator: std.mem.Allocator, row: anytype, request: store_module.L
     if (std.mem.eql(u8, author_did, request.recipient_did)) return error.CorruptAuthor;
     const subject = zat.AtUri.parse(subject_uri) orelse return error.CorruptSubject;
     switch (reason) {
-        .like, .comment => if (!std.mem.eql(u8, subject.authority(), request.recipient_did)) return error.CorruptSubject,
+        .like, .comment, .share => if (!std.mem.eql(u8, subject.authority(), request.recipient_did)) return error.CorruptSubject,
         .feature => if (!std.mem.eql(u8, subject_uri, uri)) return error.CorruptSubject,
     }
     if ((reason == .comment) != (comment != null)) return error.CorruptComment;
+    if ((reason == .share) != (share != null)) return error.CorruptShare;
     if (comment) |written| if (written.text.len == 0 or written.timestamp_ms < 0) return error.CorruptComment;
     if (sort_at_us < 0) return error.CorruptSortKey;
     if (handle) |value| if (zat.Handle.parse(value) == null) return error.CorruptAuthor;
@@ -183,6 +189,7 @@ fn decodeRow(allocator: std.mem.Allocator, row: anytype, request: store_module.L
         .created_at = created_at,
         .sort_at_us = sort_at_us,
         .comment = comment,
+        .share = share,
     };
 }
 
@@ -199,14 +206,15 @@ fn logQueryError(conn: *pg.Conn, err: anyerror) void {
 
 // Which of an account's rows show: $1 recipient DID, $2 track collection.
 // These can change under a row without the record behind it changing, so they
-// are asked here, of the rows a read walks.
+// are asked here, of the rows a read walks. Someone who shared a track may
+// have nothing here, and then share_records knows if their account is on.
 const showing =
     \\FROM plyr_index.notifications AS n
-    \\JOIN plyr_index.account_availability AS author
-    \\  ON author.repo_did = n.author_did AND author.available
+    \\LEFT JOIN plyr_index.account_availability AS author ON author.repo_did = n.author_did
     \\JOIN plyr_index.track_records AS track
     \\  ON track.record_uri = n.subject_uri AND NOT track.deleted AND track.collection = $2
     \\WHERE n.recipient_did = $1
+    \\  AND COALESCE(author.available, n.reason = 'share')
     \\  AND (n.reason <> 'comment' OR EXISTS (
     \\    SELECT 1 FROM plyr_account.preferences AS settings
     \\    WHERE settings.owner_did = $1 AND settings.value->'allowComments' = 'true'::jsonb))
@@ -228,16 +236,17 @@ fn listQuery(comptime older: []const u8) []const u8 {
         \\  LIMIT $4::bigint
         \\)
         \\SELECT seen.at_us, n.reason, n.uri,
-        \\  COALESCE(likes.record_cid, comments.record_cid, n.record_cid),
+        \\  COALESCE(likes.record_cid, comments.record_cid, shares.record_cid, n.record_cid),
         \\  n.author_did, n.subject_uri, n.title,
-        \\  COALESCE(likes.record_created_at, comments.record_created_at, n.record_created_at),
+        \\  COALESCE(likes.record_created_at, comments.record_created_at, shares.record_created_at, n.record_created_at),
         \\  n.sort_at_us, lower(actor.handle), actor.display_name,
         \\  CASE WHEN actor.did IS NULL THEN NULL ELSE CASE WHEN actor.avatar_url IS NOT NULL AND profile.avatar LIKE 'https://cdn.bsky.app/img/avatar/plain/%' THEN actor.avatar_url ELSE COALESCE(NULLIF(profile.avatar, ''), actor.avatar_url) END END,
-        \\  comments.text, comments.timestamp_ms
+        \\  comments.text, comments.timestamp_ms, shares.app, shares.text, shares.url
         \\FROM (SELECT (SELECT seen_at_us FROM plyr_account.notification_seen WHERE owner_did = $1) AS at_us) AS seen
         \\LEFT JOIN page AS n ON TRUE
         \\LEFT JOIN plyr_index.like_records AS likes ON n.reason = 'like' AND likes.record_uri = n.uri
         \\LEFT JOIN plyr_index.comment_records AS comments ON n.reason = 'comment' AND comments.record_uri = n.uri
+        \\LEFT JOIN plyr_index.share_records AS shares ON n.reason = 'share' AND shares.record_uri = n.uri AND shares.subject_uri = n.subject_uri
         \\LEFT JOIN plyr_index.actor_identities AS actor ON actor.did = n.author_did
         \\LEFT JOIN plyr_index.profile_records AS profile
         \\  ON profile.owner_did = n.author_did AND profile.collection = $3
@@ -304,6 +313,7 @@ test "PostgreSQL notifications: likes and features, newest first, read by waterm
     _ = try pool.exec(@embedFile("migration_0039_notification_seen"), .{});
     _ = try pool.exec("CREATE TABLE plyr_account.preferences (owner_did TEXT PRIMARY KEY, value JSONB NOT NULL)", .{});
     _ = try pool.exec(@embedFile("migration_0099_notifications"), .{});
+    try @import("../share/postgres_store.zig").createTestTables(pool);
 
     var arena_state = std.heap.ArenaAllocator.init(allocator);
     defer arena_state.deinit();
@@ -462,6 +472,22 @@ test "PostgreSQL notifications: likes and features, newest first, read by waterm
     _ = try pool.exec("UPDATE plyr_index.like_records SET deleted = true, record_cid = NULL, subject_uri = NULL, subject_cid = NULL, record_created_at = NULL", .{});
     _ = try pool.exec("DELETE FROM kept WHERE reason = 'like'", .{});
     try expectSame(pool);
+
+    // a share by someone with nothing here shows, with where it was made; one
+    // by an account known to be off doesn't
+    _ = try pool.exec(
+        \\INSERT INTO plyr_index.share_records (record_uri, subject_uri, owner_did, record_cid, app, text, url, record_created_at, sort_at_us) VALUES
+        \\  ('at://did:plc:stranger/pub.a.post/1', 'at://did:plc:artist/fm.plyr.dev.track/song', 'did:plc:stranger', $1, 'pub.a', 'on repeat', 'https://a.example/1', '2026-02-01T00:00:00Z', 1769904000000000),
+        \\  ('at://did:plc:gone/pub.a.post/2', 'at://did:plc:artist/fm.plyr.dev.track/song', 'did:plc:gone', $1, 'pub.a', NULL, NULL, '2026-02-02T00:00:00Z', 1769990400000000)
+    , .{cid});
+    const shared = (try notifications.list(a, .{ .recipient_did = me, .collections = collections, .limit = 1, .before = null })).items[0];
+    try std.testing.expectEqual(store_module.Reason.share, shared.reason);
+    try std.testing.expectEqualStrings("at://did:plc:stranger/pub.a.post/1", shared.uri);
+    try std.testing.expectEqualStrings(cid, shared.cid);
+    try std.testing.expectEqualStrings("2026-02-01T00:00:00Z", shared.created_at);
+    try std.testing.expectEqualStrings("pub.a", shared.share.?.app);
+    try std.testing.expectEqualStrings("on repeat", shared.share.?.text.?);
+    try std.testing.expectEqualStrings("https://a.example/1", shared.share.?.url.?);
 }
 
 fn expectSame(pool: *pg.Pool) !void {

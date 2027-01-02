@@ -28,7 +28,7 @@ const watched_module = @import("watched_repositories.zig");
 const commit_store = @import("../projection/postgres_verified_commit_store.zig");
 const snapshot_store = @import("../projection/postgres_verified_snapshot_store.zig");
 const account_schedule = @import("../account/postgres_check_schedule.zig");
-const record_proof_verifier = @import("../projection/record_proof_verifier.zig");
+const RecordProver = @import("record_prover.zig").RecordProver;
 const record_apply = @import("record_apply.zig");
 const access_copy = @import("access_copy.zig");
 const access_index = @import("../space/access_index.zig");
@@ -42,7 +42,7 @@ const log = std.log.scoped(.ingester);
 pub const cursor_sources = [_][]const u8{ "jetstream", "jetstream:second" };
 /// With no checkpoint yet, start this far back (the deploy's catalog
 /// reconciliation covers anything older).
-const initial_lookback_us: i64 = 10 * std.time.us_per_min;
+pub const initial_lookback_us: i64 = 10 * std.time.us_per_min;
 
 pub const Collections = struct {
     list: []const u8,
@@ -304,11 +304,7 @@ const Handler = struct {
         if (zat.Rkey.parse(commit.rkey) == null) return;
         const started = std.Io.Timestamp.now(self.io, .awake).nanoseconds;
         const path = try arena.print("{s}/{s}", .{ commit.collection, commit.rkey });
-        const proof = self.proofs.fetch(arena, commit.did, commit.collection, commit.rkey) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return self.unverified(arena, commit.did, path, err, indexed_at_us),
-        } orelse return self.unverified(arena, commit.did, path, error.NoRecordProof, indexed_at_us);
-        const state = self.verifyProof(arena, commit.did, path, proof) catch |err| switch (err) {
+        const state = self.prover().prove(arena, commit.did, commit.collection, commit.rkey) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return self.unverified(arena, commit.did, path, err, indexed_at_us),
         };
@@ -344,7 +340,7 @@ const Handler = struct {
     fn copyAccess(self: *Handler, arena: std.mem.Allocator, commit: zat.jetstream.CommitEvent, indexed_at_us: i64) !void {
         if (zat.Rkey.parse(commit.rkey) == null) return;
         const path = try arena.print("{s}/{s}", .{ commit.collection, commit.rkey });
-        const state = self.proveAccess(arena, commit, path) catch |err| switch (err) {
+        const state = self.prover().prove(arena, commit.did, commit.collection, commit.rkey) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 log.warn("access record {s}/{s} unproven: {}", .{ commit.did, path, err });
@@ -356,28 +352,8 @@ const Handler = struct {
         log.info("copied access record {s}/{s} at rev {s}", .{ commit.did, path, state.commit_rev });
     }
 
-    fn proveAccess(self: *Handler, arena: std.mem.Allocator, commit: zat.jetstream.CommitEvent, path: []const u8) !record_proof_verifier.RecordState {
-        const proof = (try self.proofs.fetch(arena, commit.did, commit.collection, commit.rkey)) orelse
-            return error.NoRecordProof;
-        return self.verifyProof(arena, commit.did, path, proof);
-    }
-
-    fn verifyProof(
-        self: *Handler,
-        arena: std.mem.Allocator,
-        did: []const u8,
-        path: []const u8,
-        proof: []const u8,
-    ) !record_proof_verifier.RecordState {
-        const keys = self.key_cache.port();
-        const key = try keys.resolve(arena, did, false);
-        return record_proof_verifier.verifyRecord(arena, proof, path, did, key.publicKey()) catch |err| switch (err) {
-            error.SignatureVerificationFailed => {
-                const fresh = try keys.resolve(arena, did, true);
-                return record_proof_verifier.verifyRecord(arena, proof, path, did, fresh.publicKey());
-            },
-            else => return err,
-        };
+    fn prover(self: *Handler) RecordProver {
+        return .{ .keys = self.key_cache.port(), .proofs = self.proofs };
     }
 
     /// No verified state for this event: fall back to a full verified repair
@@ -402,7 +378,7 @@ const Handler = struct {
     }
 };
 
-fn parseHosts(allocator: std.mem.Allocator, encoded: []const u8) ![]const []const u8 {
+pub fn parseHosts(allocator: std.mem.Allocator, encoded: []const u8) ![]const []const u8 {
     var hosts: std.ArrayList([]const u8) = .empty;
     errdefer hosts.deinit(allocator);
     var parts = std.mem.splitScalar(u8, encoded, ',');
@@ -416,7 +392,7 @@ fn parseHosts(allocator: std.mem.Allocator, encoded: []const u8) ![]const []cons
     return hosts.toOwnedSlice(allocator);
 }
 
-fn nowMicros(io: std.Io) !i64 {
+pub fn nowMicros(io: std.Io) !i64 {
     const nanoseconds = std.Io.Timestamp.now(io, .real).nanoseconds;
     if (nanoseconds < 0) return error.InvalidSystemClock;
     return std.math.cast(i64, @divFloor(nanoseconds, 1000)) orelse

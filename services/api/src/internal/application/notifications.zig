@@ -34,9 +34,9 @@ pub const Notification = struct {
     uri: []const u8,
     cid: []const u8,
     author: Author,
-    /// `like` | `feature` | `comment`
+    /// `like` | `feature` | `comment` | `share`
     reason: []const u8,
-    /// the recipient's track that was liked or commented on, or the track that features them
+    /// the recipient's track that was liked, commented on or shared, or the track that features them
     reasonSubject: []const u8,
     subject: Subject,
     isRead: bool,
@@ -44,9 +44,13 @@ pub const Notification = struct {
     createdAt: []const u8,
     /// the instant plyr orders and reads by
     indexedAt: []const u8,
-    /// a comment's words and its moment in the track; absent for other reasons
+    /// a comment's or a share's words
     text: ?[]const u8 = null,
+    /// a comment's moment in the track
     timestampMs: ?i64 = null,
+    /// the app a share was made in, and its page there
+    app: ?[]const u8 = null,
+    url: ?[]const u8 = null,
 };
 
 pub const Page = struct {
@@ -130,8 +134,10 @@ pub fn list(
             .createdAt = item.created_at,
             .indexedAt = (datetime(allocator, item.sort_at_us) catch return .unavailable) orelse
                 return .internal_error,
-            .text = if (item.comment) |comment| comment.text else null,
+            .text = if (item.comment) |comment| comment.text else if (item.share) |share| share.text else null,
             .timestampMs = if (item.comment) |comment| comment.timestamp_ms else null,
+            .app = if (item.share) |share| share.app else null,
+            .url = if (item.share) |share| share.url else null,
         };
     }
     const next_cursor = if (has_more and visible.len > 0)
@@ -336,20 +342,27 @@ test "notifications page newest first with a recipient-bound cursor and a read w
     try std.testing.expectEqual(ListResult.unavailable, list(arena, null, "did:plc:artist", test_collections, "/xrpc/x"));
 }
 
-test "a comment carries its words and moment; a like carries neither" {
+test "a comment carries its words and moment, a share its words and where it is, a like none of it" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     var comment = testItem("at://did:plc:fan/fm.plyr.dev.comment/a", 2_000_000);
     comment.reason = .comment;
     comment.comment = .{ .text = "that bass", .timestamp_ms = 52_000 };
-    const items = [_]store_module.Item{ comment, testItem("at://did:plc:fan/fm.plyr.dev.like/a", 1_000_000) };
+    var share = testItem("at://did:plc:fan/pub.a.post/a", 500_000);
+    share.reason = .share;
+    share.share = .{ .app = "pub.a", .text = "on repeat", .url = "https://a.example/1" };
+    const items = [_]store_module.Item{ comment, testItem("at://did:plc:fan/fm.plyr.dev.like/a", 1_000_000), share };
     var fake: Fake = .{ .items = &items };
     const page = list(arena, fake.store(), "did:plc:artist", test_collections, "/xrpc/x").found;
     try std.testing.expectEqualStrings("comment", page.notifications[0].reason);
     try std.testing.expectEqualStrings("that bass", page.notifications[0].text.?);
     try std.testing.expectEqual(@as(?i64, 52_000), page.notifications[0].timestampMs);
-    try std.testing.expect(page.notifications[1].text == null and page.notifications[1].timestampMs == null);
+    try std.testing.expect(page.notifications[1].text == null and page.notifications[1].timestampMs == null and page.notifications[1].app == null);
+    try std.testing.expectEqualStrings("share", page.notifications[2].reason);
+    try std.testing.expectEqualStrings("on repeat", page.notifications[2].text.?);
+    try std.testing.expectEqualStrings("pub.a", page.notifications[2].app.?);
+    try std.testing.expectEqualStrings("https://a.example/1", page.notifications[2].url.?);
 }
 
 test "updateSeen takes one datetime watermark" {

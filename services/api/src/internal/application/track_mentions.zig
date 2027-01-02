@@ -47,12 +47,12 @@ const max_record_bytes = 1024 * 1024;
 const page_forms = [_][]const u8{ "https://plyr.fm/track/", "https://plyr.fm/embed/track/" };
 /// standard.site's blog post, which many apps write; its `content` is in the
 /// writing app's own format
-const document_collection = "site.standard.document";
+pub const document_collection = "site.standard.document";
 /// posts described per page: each is a read of its own, and one more for its blog
 const max_documents = 10;
 /// moderation.plyr.fm posts its decisions on Bluesky with a link to each
 /// track. Those are plyr's own, not a mention.
-const moderation_did = "did:plc:xnk7t5cvnnvzkmbf7wpss527";
+pub const moderation_did = "did:plc:xnk7t5cvnnvzkmbf7wpss527";
 const post_collection = "app.bsky.feed.post";
 /// What an account is doing now (`fm.teal.actor.status`): one record, written
 /// over by whatever comes next. A play is what stays of it.
@@ -164,7 +164,7 @@ pub fn appOf(collection: []const u8, path: []const u8) []const u8 {
 }
 
 /// the first two parts of an NSID
-fn authority(nsid: []const u8) []const u8 {
+pub fn authority(nsid: []const u8) []const u8 {
     const first = std.mem.findScalar(u8, nsid, '.') orelse return nsid;
     const second = std.mem.findScalarPos(u8, nsid, first + 1, '.') orelse return nsid;
     return nsid[0..second];
@@ -616,7 +616,7 @@ fn describe(post: std.json.Value, url: ?[]const u8) Document {
 }
 
 /// standard.site: a post's page is its blog's address and its path
-fn pageUrl(allocator: std.mem.Allocator, site: []const u8, path: ?[]const u8) !?[]const u8 {
+pub fn pageUrl(allocator: std.mem.Allocator, site: []const u8, path: ?[]const u8) !?[]const u8 {
     const rest = path orelse return null;
     if (!std.mem.startsWith(u8, site, "https://") or site.len == "https://".len) return null;
     for ([_][]const u8{ site, rest }) |part| for (part) |c| if (c <= ' ' or c == 127 or c == '\\') return null;
@@ -726,7 +726,7 @@ fn sort(list: []Mention) void {
 }
 
 /// `fm.plyr.` for `fm.plyr.track`
-fn ownNamespace(track_collection: []const u8) []const u8 {
+pub fn ownNamespace(track_collection: []const u8) []const u8 {
     const last = std.mem.findScalarLast(u8, track_collection, '.') orelse return track_collection;
     return track_collection[0 .. last + 1];
 }

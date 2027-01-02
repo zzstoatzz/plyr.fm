@@ -20,24 +20,24 @@ const log = std.log.scoped(.ingest_heartbeat);
 const interval_ms: i64 = 5 * 60 * 1000;
 
 /// Runs the heartbeat on a detached thread beside the ingester.
-pub fn spawnBeside(io: std.Io, pool: *pg.Pool, feeds: *[2]FeedLag) void {
-    const thread = std.Thread.spawn(.{}, run, .{ io, pool, feeds }) catch |err| {
+pub fn spawnBeside(io: std.Io, pool: *pg.Pool, feeds: *[2]FeedLag, shares: *FeedLag) void {
+    const thread = std.Thread.spawn(.{}, run, .{ io, pool, feeds, shares }) catch |err| {
         log.err("ingester heartbeat disabled, thread spawn failed: {}", .{err});
         return;
     };
     thread.detach();
 }
 
-fn run(io: std.Io, pool: *pg.Pool, feeds: *[2]FeedLag) void {
+fn run(io: std.Io, pool: *pg.Pool, feeds: *[2]FeedLag, shares: *FeedLag) void {
     var source: PostgresIngestStatusStore = .{ .pool = pool };
     const store = source.store();
     while (true) {
-        beat(io, store, feeds);
+        beat(io, store, feeds, shares);
         io.sleep(std.Io.Duration.fromMilliseconds(interval_ms), .awake) catch return;
     }
 }
 
-fn beat(io: std.Io, store: IngestStatusStore, feeds: *[2]FeedLag) void {
+fn beat(io: std.Io, store: IngestStatusStore, feeds: *[2]FeedLag, shares: *FeedLag) void {
     const span = logfire.span("ingester.heartbeat", .{});
     defer span.end();
     const now_us: i64 = @intCast(@divFloor(std.Io.Timestamp.now(io, .real).nanoseconds, std.time.ns_per_us));
@@ -47,6 +47,7 @@ fn beat(io: std.Io, store: IngestStatusStore, feeds: *[2]FeedLag) void {
     if (first) |us| span.setAttribute("stream.first.lag_seconds", @divFloor(us, std.time.us_per_s));
     if (second) |us| span.setAttribute("stream.second.lag_seconds", @divFloor(us, std.time.us_per_s));
     if (first orelse second) |us| span.setAttribute("stream.lag_seconds", @divFloor(@min(us, second orelse us), std.time.us_per_s));
+    if (shares.takeWorst(now_us)) |us| span.setAttribute("stream.shares.lag_seconds", @divFloor(us, std.time.us_per_s));
     const status = store.get() catch |err| {
         span.recordError(err);
         return;

@@ -1,8 +1,8 @@
 //! Read port for an account's notifications.
 //!
 //! A notification is derived from records: another account's verified like or
-//! comment on one of the recipient's tracks, or another account's track that
-//! features the recipient. The only owned state is the recipient's read watermark.
+//! comment on one of the recipient's tracks, another account's track that
+//! features the recipient, or a record in another app that links to one of theirs. The only owned state is the recipient's read watermark.
 
 const std = @import("std");
 const scoped_record_cursor = @import("../identity/scoped_record_cursor.zig");
@@ -14,6 +14,8 @@ pub const Reason = enum {
     feature,
     /// another account commented on one of your tracks, and you take comments
     comment,
+    /// another account linked to one of your tracks in another app
+    share,
 
     pub fn parse(text: []const u8) ?Reason {
         return std.meta.stringToEnum(Reason, text);
@@ -47,13 +49,22 @@ pub const Comment = struct {
     timestamp_ms: i64,
 };
 
+/// What only a share has.
+pub const Share = struct {
+    /// the start of the app's record names, like app.bsky
+    app: []const u8,
+    text: ?[]const u8,
+    /// its page there, when the record says where that is
+    url: ?[]const u8,
+};
+
 pub const Item = struct {
     reason: Reason,
-    /// the record that caused it: the like, the comment, or the featuring track
+    /// the record that caused it: the like, the comment, the share, or the featuring track
     uri: []const u8,
     cid: []const u8,
     author: Author,
-    /// the recipient's track that was liked or commented on, or the track featuring them
+    /// the recipient's track that was liked, commented on or shared, or the track featuring them
     subject_uri: []const u8,
     subject_title: []const u8,
     /// the record's own createdAt, as written
@@ -63,6 +74,8 @@ pub const Item = struct {
     sort_at_us: i64,
     /// present exactly when `reason` is `comment`
     comment: ?Comment = null,
+    /// present exactly when `reason` is `share`
+    share: ?Share = null,
 };
 
 pub const Listing = struct {
