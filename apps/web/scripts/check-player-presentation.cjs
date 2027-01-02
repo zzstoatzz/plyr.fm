@@ -164,6 +164,8 @@ async function verify(browser, origin, width, scheme) {
     const more = header.getByRole('button', { name: /^More actions for / });
     // waits rather than snapshots: the header can settle a frame after the chapter line paints (it failed that way in CI once)
     await more.waitFor({ state: 'visible', timeout: 5000 }).catch(() => assert.fail(`${width} ${scheme}: now playing has the track's ⋯ menu in its header`));
+    const [jamBox, moreBox] = await Promise.all([header.getByRole('button', { name: 'Start a jam', exact: true }).boundingBox(), more.boundingBox()]);
+    assert.ok(jamBox.x + jamBox.width <= moreBox.x + 1, `${width} ${scheme}: the jam button is left of the ⋯ menu, like iOS: ${JSON.stringify({ jamBox, moreBox })}`);
     await more.click();
     await page.getByRole('group', { name: /^Actions for / }).getByText(/^(add to playlist|sign in to save)$/).waitFor();
     await page.keyboard.press('Escape');
@@ -199,7 +201,13 @@ async function verify(browser, origin, width, scheme) {
       assert.equal(await sheetAlpha(), 255, 'the sheet at rest is opaque');
       await hint.getByRole('button', { name: 'got it', exact: true }).click();
       await hint.waitFor({ state: 'detached' });
-      assert.deepEqual(await artwork.boundingBox(), from, 'dismissing the hint does not move the cover');
+      // the controls take back the hint's room, like iOS: what's left under them is a margin, not a gap
+      const roomUnder = async () => { const box = await dialog.getByRole('link', { name: 'Open queue', exact: true }).boundingBox(); return height - box.y - box.height; };
+      for (let tries = 0; tries < 40 && await roomUnder() > 24; tries += 1) await page.waitForTimeout(50);
+      const under = await roomUnder();
+      assert.ok(under >= 8 && under <= 24, `a seen hint leaves no gap under the buttons: ${under}px`);
+      const cover = await artwork.boundingBox();
+      assert.ok(cover.width >= from.width && cover.y >= first.y, `dismissing the hint never shrinks the cover: ${JSON.stringify({ from, cover })}`);
       assert.deepEqual(await details.boundingBox(), below, 'dismissing the hint does not move details');
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'hidden' });

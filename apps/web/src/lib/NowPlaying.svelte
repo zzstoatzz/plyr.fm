@@ -47,6 +47,13 @@
 	let motion: ReturnType<typeof playerSheet>;
 	let condensed = $state(false);
 	const moreBelow = oneTimeHint('now-playing.more-below');
+	// like iOS: the controls take back the hint's room once it's seen and the page is at the top, never mid-scroll
+	let hintRoom = $state(false);
+	let atTop = $state(true);
+	$effect(() => {
+		if (!moreBelow.seen) hintRoom = true;
+		else if (atTop) hintRoom = false;
+	});
 	const album = trackAlbum(() => player.liveStation || player.privateMode ? undefined : current);
 	const chapters = $derived(parseChapters(current?.metadata.description, current?.metadata.duration_seconds ?? undefined));
 	const chapter = $derived(currentChapter(chapters.chapters, player.position));
@@ -87,6 +94,7 @@
 		const details = node.querySelector('[data-testid="now-playing-details"]');
 		function scroll() {
 			if (!dialog?.open) return;
+			atTop = dialog.scrollTop <= 0;
 			if (!moreBelow.seen && details && details.getBoundingClientRect().top < dialog.getBoundingClientRect().bottom - 24) moreBelow.dismiss();
 		}
 		// The compact header follows where the title is, not scroll events: Safari can open or settle the sheet at a new scroll without one.
@@ -141,12 +149,12 @@
 				</div>
 			{:else}<span>{player.liveStation ? `live · ${player.liveStation.label} radio` : 'now playing'}</span>{/if}
 			<span class="end-controls">
-				<!-- like iOS, a condensed header gives the menu's room to its pause button -->
-				{#if !player.liveStation && !player.privateMode && !(close && condensed)}{#key current.id}<span data-testid="now-playing-menu"><TrackActions track={current} /></span>{/key}{/if}
 				{#if player.liveStation}
 				<!-- a private listen has no row of track actions, so its queue is here -->
 				{:else if player.privateMode}<a href={resolve('/(app)/queue')} class="icon-button" aria-label="Open queue"><Icon name="queue" /></a>
 				{:else if player.jam || player.canEditPublicQueue}<JamButton />{/if}
+				<!-- like iOS, the menu has the corner, and a condensed header gives its room to the pause button -->
+				{#if !player.liveStation && !player.privateMode && !(close && condensed)}{#key current.id}<span data-testid="now-playing-menu"><TrackActions track={current} /></span>{/key}{/if}
 			</span>
 		</header>
 		<div class="hero" data-testid="now-playing-hero">
@@ -193,7 +201,7 @@
 				{/if}
 			</div>
 			{#if close && !player.liveStation && !player.privateMode}
-				<div class="hint-slot" class:seen={moreBelow.seen} inert={moreBelow.seen}>
+				<div class="hint-slot" class:seen={moreBelow.seen} class:given={!hintRoom} inert={moreBelow.seen}>
 					<Coachmark dismiss={moreBelow.dismiss} testid={moreBelow.seen ? undefined : 'coachmark'}>scroll down for the artist and track details</Coachmark>
 				</div>
 			{/if}
@@ -329,17 +337,30 @@
 		/* the words in the middle, whatever sits either side */
 		.sheet header:not(:has(.condensed)) { display: grid; grid-template-columns: 1fr auto 1fr; justify-items: start; }
 		.sheet .end-controls { justify-self: end; }
-		.sheet .hero { height: calc(100dvh - 3.5rem); min-height: min-content; display: grid; grid-template-rows: minmax(64px, 1fr) auto auto; }
+		.sheet .hero { height: calc(100dvh - 3.5rem); min-height: min-content; display: grid; grid-template-rows: minmax(64px, calc(min(100vw, 33rem) - 2rem)) minmax(min-content, 1fr) auto; }
 		.sheet .artwork-frame { container-type: size; display: grid; place-items: center; }
 		.sheet .cover { width: 100cqmin; }
-		.sheet .copy { padding-top: 1rem; }
-		.sheet .position { margin-top: 1rem; }
+		/* the cover comes first; height to spare goes between the title, the scrubber, play and the buttons under it */
+		.sheet .copy { --spare: minmax(0, 1fr); padding-top: 1rem; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(4, auto) var(--spare) auto var(--spare) auto var(--spare) repeat(3, auto); }
+		.sheet .position { grid-row: 6; margin-top: 1rem; }
+		.sheet .commands { grid-row: 8; }
+		.sheet .utilities { grid-row: 10; }
+		.sheet .ways, .sheet .state { grid-row: 11; }
+		.sheet .radio-actions { grid-row: 12; }
 		.sheet .commands { margin-block: 0.65rem; }
-		.hint-slot { display: grid; min-height: 3.5rem; padding-block: 0.25rem; }
-		.hint-slot.seen { visibility: hidden; }
+		.hint-slot { position: relative; display: grid; min-height: 3.5rem; padding-block: 0.25rem; }
+		.hint-slot.seen { visibility: hidden; transition: min-height 0.25s ease; }
+		.hint-slot.given { min-height: max(0.75rem, env(safe-area-inset-bottom)); padding-block: 0; }
+		.hint-slot.given > :global(*) { position: absolute; }
 		.phone-close { display: flex; }
 		.desktop-close { display: none; }
 	}
+	@media (max-width: 720px) and (min-height: 900px) {
+		/* past this much, more air only pulls the controls apart */
+		.sheet .hero { grid-template-rows: minmax(64px, 1fr) auto auto; }
+		.sheet .copy { --spare: 2.5rem; }
+	}
+	@media (prefers-reduced-motion: reduce) { .hint-slot.seen { transition: none; } }
 	@media (max-width: 720px) and (max-height: 820px) {
 		.sheet .position { margin-top: 0.5rem; }
 		.sheet .commands { margin-block: 0.4rem; }
