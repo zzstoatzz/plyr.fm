@@ -34,9 +34,9 @@ pub const Notification = struct {
     uri: []const u8,
     cid: []const u8,
     author: Author,
-    /// `like` | `feature`
+    /// `like` | `feature` | `comment`
     reason: []const u8,
-    /// the recipient's liked track, or the track that features them
+    /// the recipient's track that was liked or commented on, or the track that features them
     reasonSubject: []const u8,
     subject: Subject,
     isRead: bool,
@@ -44,6 +44,9 @@ pub const Notification = struct {
     createdAt: []const u8,
     /// the instant plyr orders and reads by
     indexedAt: []const u8,
+    /// a comment's words and its moment in the track; absent for other reasons
+    text: ?[]const u8 = null,
+    timestampMs: ?i64 = null,
 };
 
 pub const Page = struct {
@@ -96,14 +99,15 @@ pub fn list(
     } else null;
 
     const notifications = store orelse return .unavailable;
-    const seen_at_us = notifications.seenAt(recipient_did) catch |err| return classify(ListResult, err);
     const requested = options.limit + 1;
-    const items = notifications.list(allocator, .{
+    const listing = notifications.list(allocator, .{
         .recipient_did = recipient_did,
         .collections = collections,
         .limit = requested,
         .before = before,
     }) catch |err| return classify(ListResult, err);
+    const items = listing.items;
+    const seen_at_us = listing.seen_at_us;
     if (items.len > requested) return .internal_error;
 
     const has_more = items.len > options.limit;
@@ -126,6 +130,8 @@ pub fn list(
             .createdAt = item.created_at,
             .indexedAt = (datetime(allocator, item.sort_at_us) catch return .unavailable) orelse
                 return .internal_error,
+            .text = if (item.comment) |comment| comment.text else null,
+            .timestampMs = if (item.comment) |comment| comment.timestamp_ms else null,
         };
     }
     const next_cursor = if (has_more and visible.len > 0)
@@ -148,8 +154,7 @@ pub fn unreadCount(
     collections: store_module.Collections,
 ) CountResult {
     const notifications = store orelse return .unavailable;
-    const seen_at_us = notifications.seenAt(recipient_did) catch |err| return classify(CountResult, err);
-    const count = notifications.countUnread(recipient_did, collections, seen_at_us) catch |err|
+    const count = notifications.countUnread(recipient_did, collections) catch |err|
         return classify(CountResult, err);
     return .{ .found = count };
 }
@@ -229,12 +234,11 @@ const Fake = struct {
             .context = self,
             .list_fn = listFake,
             .count_unread_fn = countFake,
-            .seen_at_fn = seenFake,
             .mark_seen_fn = markFake,
         };
     }
 
-    fn listFake(context: *anyopaque, allocator: std.mem.Allocator, request: store_module.ListRequest) NotificationStore.Error![]store_module.Item {
+    fn listFake(context: *anyopaque, allocator: std.mem.Allocator, request: store_module.ListRequest) NotificationStore.Error!store_module.Listing {
         const self: *Fake = @ptrCast(@alignCast(context));
         if (self.fail) |err| return err;
         self.last_request = request;
@@ -248,22 +252,16 @@ const Fake = struct {
             if (out.items.len == request.limit) break;
             try out.append(allocator, item);
         }
-        return out.toOwnedSlice(allocator);
+        return .{ .items = try out.toOwnedSlice(allocator), .seen_at_us = self.seen_at_us };
     }
 
-    fn countFake(context: *anyopaque, _: []const u8, _: store_module.Collections, seen_at_us: ?i64) NotificationStore.Error!i64 {
+    fn countFake(context: *anyopaque, _: []const u8, _: store_module.Collections) NotificationStore.Error!i64 {
         const self: *Fake = @ptrCast(@alignCast(context));
         var count: i64 = 0;
         for (self.items) |item| {
-            if (seen_at_us == null or item.sort_at_us > seen_at_us.?) count += 1;
+            if (self.seen_at_us == null or item.sort_at_us > self.seen_at_us.?) count += 1;
         }
         return count;
-    }
-
-    fn seenFake(context: *anyopaque, _: []const u8) NotificationStore.Error!?i64 {
-        const self: *Fake = @ptrCast(@alignCast(context));
-        if (self.fail) |err| return err;
-        return self.seen_at_us;
     }
 
     fn markFake(context: *anyopaque, _: []const u8, seen_at: []const u8) NotificationStore.Error!i64 {
@@ -275,7 +273,6 @@ const Fake = struct {
 
 const test_collections: store_module.Collections = .{
     .track = "fm.plyr.dev.track",
-    .like = "fm.plyr.dev.like",
     .profile = "fm.plyr.dev.actor.profile",
 };
 
@@ -337,6 +334,22 @@ test "notifications page newest first with a recipient-bound cursor and a read w
     var down: Fake = .{ .items = &items, .fail = error.IndexUnavailable };
     try std.testing.expectEqual(ListResult.unavailable, list(arena, down.store(), "did:plc:artist", test_collections, "/xrpc/x"));
     try std.testing.expectEqual(ListResult.unavailable, list(arena, null, "did:plc:artist", test_collections, "/xrpc/x"));
+}
+
+test "a comment carries its words and moment; a like carries neither" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var comment = testItem("at://did:plc:fan/fm.plyr.dev.comment/a", 2_000_000);
+    comment.reason = .comment;
+    comment.comment = .{ .text = "that bass", .timestamp_ms = 52_000 };
+    const items = [_]store_module.Item{ comment, testItem("at://did:plc:fan/fm.plyr.dev.like/a", 1_000_000) };
+    var fake: Fake = .{ .items = &items };
+    const page = list(arena, fake.store(), "did:plc:artist", test_collections, "/xrpc/x").found;
+    try std.testing.expectEqualStrings("comment", page.notifications[0].reason);
+    try std.testing.expectEqualStrings("that bass", page.notifications[0].text.?);
+    try std.testing.expectEqual(@as(?i64, 52_000), page.notifications[0].timestampMs);
+    try std.testing.expect(page.notifications[1].text == null and page.notifications[1].timestampMs == null);
 }
 
 test "updateSeen takes one datetime watermark" {

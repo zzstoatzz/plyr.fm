@@ -63,7 +63,6 @@ test "notification methods follow the record namespace" {
     defer keys.deinit();
     const config = try Config.init(arena, "did:web:api.next.plyr.fm", "did:web:api.plyr.fm", &keys, .{
         .track = "fm.plyr.track",
-        .like = "fm.plyr.like",
         .profile = "fm.plyr.actor.profile",
     });
     try std.testing.expectEqualStrings("fm.plyr.notification.listNotifications", config.list_method);
@@ -72,7 +71,7 @@ test "notification methods follow the record namespace" {
     try std.testing.expectEqualStrings("did:web:api.next.plyr.fm", config.audiences[0]);
     try std.testing.expectEqualStrings("did:web:api.next.plyr.fm#plyr_appview", config.audiences[1]);
     try std.testing.expectEqualStrings("did:web:api.plyr.fm#plyr_appview", config.audiences[3]);
-    const dev = try Config.init(arena, "did:web:x", null, &keys, .{ .track = "fm.plyr.dev.track", .like = "l", .profile = "p" });
+    const dev = try Config.init(arena, "did:web:x", null, &keys, .{ .track = "fm.plyr.dev.track", .profile = "p" });
     try std.testing.expectEqualStrings("fm.plyr.dev.notification.listNotifications", dev.list_method);
-    try std.testing.expectError(error.UnsupportedTrackCollection, Config.init(arena, "did:web:x", null, &keys, .{ .track = "fm.plyr.song", .like = "l", .profile = "p" }));
+    try std.testing.expectError(error.UnsupportedTrackCollection, Config.init(arena, "did:web:x", null, &keys, .{ .track = "fm.plyr.song", .profile = "p" }));
 }

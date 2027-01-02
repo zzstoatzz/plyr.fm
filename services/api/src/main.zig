@@ -184,7 +184,6 @@ pub fn main() !void {
     const notification_service: ?notification_service_config.Config = if (settings.managed_space) |space|
         try notification_service_config.Config.init(allocator, space.service_did, space.public_did, &signing_keys.?, .{
             .track = settings.track_collection,
-            .like = settings.like_collection,
             .profile = settings.profile_collection,
         })
     else

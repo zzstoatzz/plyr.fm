@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "How many of the authenticated account's notifications are after its seenAt.",
+      "description": "How many of the authenticated account's notifications are after its seenAt. Counting stops at 100, so 100 means 100 or more.",
       "output": {
         "encoding": "application/json",
         "schema": {

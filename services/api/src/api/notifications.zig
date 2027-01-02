@@ -141,7 +141,6 @@ test "notification routes match only the configured method names" {
     defer keys.deinit();
     const config = try service.Config.init(arena_state.allocator(), "did:web:api.example", null, &keys, .{
         .track = "fm.plyr.track",
-        .like = "fm.plyr.like",
         .profile = "fm.plyr.actor.profile",
     });
     try std.testing.expectEqual(Method.list, match(config, "/xrpc/fm.plyr.notification.listNotifications").?);

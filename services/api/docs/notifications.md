@@ -16,17 +16,33 @@ the same rule as `{ns}.upload.authorize`. Lexicons are in
 
 ## what counts as a notification
 
-A notification is a read over the verified projection, not a stored row:
+Everything here comes from records the verified projection already holds:
 
 - `like`: another account's live like whose subject is one of your live tracks.
 - `feature`: another account's live, public track that lists you in `features`.
+- `comment`: another account's live comment on one of your live tracks, while
+  you take comments (`allowComments` in your settings). It also carries `text`
+  and `timestampMs`.
 
-Self-likes and self-features are skipped, as are authors whose accounts are
-not currently available. Deleting the like or the track removes the
-notification; there is nothing to clean up. Each notification is ordered by
+Your own likes, features and comments are skipped, as are authors whose accounts are
+not currently available. Deleting the like, the comment or the track removes the
+notification. Each notification is ordered by
 its record's `createdAt`, clamped to when plyr indexed it so a future-dated
 record cannot pin itself on top. Neither value changes when a repository is
 re-verified or the projection is rebuilt, so read state survives both.
+
+`plyr_index.notifications` (migration 0099) is that list, one row per thing
+that happened and who it's for, indexed by account and newest first. Triggers
+write it in the same transaction as the record, whoever writes the record, so
+it is never behind and any server can answer from it. A row holds ids and a
+time; words, names and whatever can change underneath (the track taken down,
+the author's account gone, comments turned off) are read for the rows on the
+page. So a read costs the rows it shows, not everything that ever happened:
+with 2M likes, an artist with 55k of them counts unread in 0.4 ms, where
+gathering them took 330. It adds nothing we could measure to saving a like.
+The table can be dropped and filled again from the records.
+
+`getUnreadCount` stops at 100: show that as "99+".
 
 The only owned state is `plyr_account.notification_seen`: one watermark per
 account (migration 0039). `updateSeen` never moves it backwards (two devices
@@ -57,7 +73,6 @@ The methods exist only when `SPACE_SERVICE_DID` is configured.
 
 - playlist adds: list members carry no per-item time, so "added your track"
   has no honest timestamp yet.
-- comments: they are indexed, but don't make a notification yet.
 - moderation: labelled authors are not filtered here yet.
 - the issuer's DID document is resolved per request; cache it if polling
   volume grows.
